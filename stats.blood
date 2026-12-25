@@ -1,0 +1,295 @@
+/// `scipy.stats`: probability distributions, hypothesis tests and descriptive statistics.
+namespace sci
+
+// --- Normal distribution ---
+
+pub fn norm_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    (-0.5 * z * z).exp() / (scale * (2.0 * std.f64.PI).sqrt())
+}
+pub fn norm_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    0.5 * (1.0 + ((x - loc) / (scale * 2.0f64.sqrt())).erf())
+}
+pub fn norm_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    loc + scale * 2.0f64.sqrt() * erfinv(2.0 * p - 1.0)
+}
+
+// --- Other continuous & discrete distributions ---
+
+pub fn chi2_cdf(x: f64, df: f64) -> f64 { if x <= 0.0 { 0.0 } else { gammainc(0.5 * df, 0.5 * x) } }
+pub fn gamma_cdf(x: f64, a: f64, scale: f64 = 1.0) -> f64 { if x <= 0.0 { 0.0 } else { gammainc(a, x / scale) } }
+pub fn beta_cdf(x: f64, a: f64, b: f64) -> f64 { betainc(a, b, x) }
+pub fn t_cdf(t: f64, df: f64) -> f64 {
+    let x = df / (df + t * t)
+    let ib = betainc(0.5 * df, 0.5, x)
+    if t >= 0.0 { 1.0 - 0.5 * ib } else { 0.5 * ib }
+}
+pub fn poisson_pmf(k: u64, mu: f64) -> f64 {
+    (k.to_f64() * mu.ln() - mu - lgamma((k + 1).to_f64())).exp()
+}
+pub fn binom_pmf(k: u64, n: u64, p: f64) -> f64 {
+    if k > n { return 0.0 }
+    comb(n, k) * p.pow(k.to_f64()) * (1.0 - p).pow((n - k).to_f64())
+}
+pub fn binom_cdf(k: u64, n: u64, p: f64) -> f64 {
+    let s: f64 = 0.0
+    for i in 0..std.num.min(k, n) + 1 { s += binom_pmf(i, n, p) }
+    s
+}
+
+// --- Descriptive statistics ---
+
+priv fn mean_f(x: [f64]) -> f64 { let s: f64 = 0.0; for v in x { s += v }; s / x.len().to_f64() }
+priv fn var_f(x: [f64], ddof: u64) -> f64 {
+    let m = mean_f(x)
+    let s: f64 = 0.0
+    for v in x { let d = v - m; s += d * d }
+    s / (x.len() - ddof).to_f64()
+}
+
+pub fn gmean(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let s: f64 = 0.0
+    for v in x { need(v > 0.0, "x")?; s += v.ln() }
+    (s / x.len().to_f64()).exp()
+}
+pub fn hmean(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let s: f64 = 0.0
+    for v in x { need(v > 0.0, "x")?; s += 1.0 / v }
+    x.len().to_f64() / s
+}
+pub fn zscore(x: [f64]) -> Vec<f64> fails { Error } {
+    need(x.len() >= 1, "x")?
+    let m = mean_f(x)
+    let sd = var_f(x, 0).sqrt()
+    [(v - m) / sd for v in x]
+}
+pub fn entropy(p: [f64]) -> f64 fails { Error } {
+    need(!p.is_empty(), "p")?
+    let total: f64 = 0.0
+    for v in p { need(v >= 0.0, "p")?; total += v }
+    need(total > 0.0, "p")?
+    let h: f64 = 0.0
+    for v in p { if v > 0.0 { let q = v / total; h -= q * q.ln() } }
+    h
+}
+
+// --- Hypothesis tests ---
+
+/// One-sample Student's t-test returning `(t_stat, two_sided_p_value)`.
+pub fn ttest_1samp(x: [f64], popmean: f64) -> (f64, f64) fails { Error } {
+    need(x.len() >= 2, "x")?
+    let n = x.len().to_f64()
+    let m = mean_f(x)
+    let se = (var_f(x, 1) / n).sqrt()
+    let t = (m - popmean) / se
+    let p = 2.0 * (1.0 - t_cdf(t.abs(), n - 1.0))
+    (t, p)
+}
+
+/// Two-sample Welch's t-test (equal_var = false) or Student's t-test returning `(t_stat, p_value)`.
+pub fn ttest_ind(a: [f64], b: [f64], equal_var: bool = false) -> (f64, f64) fails { Error } {
+    need(a.len() >= 2 && b.len() >= 2, "a")?
+    let na = a.len().to_f64()
+    let nb = b.len().to_f64()
+    let va = var_f(a, 1)
+    let vb = var_f(b, 1)
+    let diff = mean_f(a) - mean_f(b)
+    if equal_var {
+        let df = na + nb - 2.0
+        let sp2 = ((na - 1.0) * va + (nb - 1.0) * vb) / df
+        let t = diff / (sp2 * (1.0 / na + 1.0 / nb)).sqrt()
+        return (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+    }
+    let sa = va / na
+    let sb = vb / nb
+    let t = diff / (sa + sb).sqrt()
+    let df = (sa + sb) * (sa + sb) / (sa * sa / (na - 1.0) + sb * sb / (nb - 1.0))
+    (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+}
+
+/// Pearson correlation coefficient and two-sided p-value.
+pub fn pearsonr(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
+    let n = x.len()
+    same_len(n, y.len())?
+    need(n >= 3, "x")?
+    let mx = mean_f(x)
+    let my = mean_f(y)
+    let num: f64 = 0.0
+    let dx2: f64 = 0.0
+    let dy2: f64 = 0.0
+    for i in 0..n {
+        let dx = x[i] - mx
+        let dy = y[i] - my
+        num += dx * dy
+        dx2 += dx * dx
+        dy2 += dy * dy
+    }
+    let r = num / (dx2 * dy2).sqrt()
+    if r.abs() >= 1.0 { return (r, 0.0) }
+    let df = (n - 2).to_f64()
+    let t = r * (df / (1.0 - r * r)).sqrt()
+    (r, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+}
+
+/// Chi-squared goodness-of-fit test returning `(chi2_stat, p_value)`.
+pub fn chisquare(observed: [f64], expected: [f64]) -> (f64, f64) fails { Error } {
+    let n = observed.len()
+    same_len(n, expected.len())?
+    need(n >= 2, "observed")?
+    let stat: f64 = 0.0
+    for i in 0..n {
+        need(expected[i] > 0.0, "expected")?
+        let d = observed[i] - expected[i]
+        stat += d * d / expected[i]
+    }
+    (stat, 1.0 - chi2_cdf(stat, (n - 1).to_f64()))
+}
+
+// --- Additional stats: skew, kurtosis, iqr, spearmanr, mannwhitneyu ---
+
+/// Sample skewness (Fisher-Pearson coefficient, matching `scipy.stats.skew`).
+pub fn skew(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let m = mean_f(x)
+    let m2: f64 = 0.0
+    let m3: f64 = 0.0
+    for v in x { let d = v - m; let d2 = d * d; m2 += d2; m3 += d2 * d }
+    let n = x.len().to_f64()
+    m2 /= n
+    m3 /= n
+    m3 / m2.pow(1.5)
+}
+
+/// Sample excess kurtosis (Fisher definition, matching `scipy.stats.kurtosis`).
+pub fn kurtosis(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let m = mean_f(x)
+    let m2: f64 = 0.0
+    let m4: f64 = 0.0
+    for v in x { let d = v - m; let d2 = d * d; m2 += d2; m4 += d2 * d2 }
+    let n = x.len().to_f64()
+    m2 /= n
+    m4 /= n
+    m4 / (m2 * m2) - 3.0
+}
+
+priv fn pct(s: [f64], p: f64) -> f64 {
+    if s.len() == 1 { return s[0] }
+    let pos = p * (s.len() - 1).to_f64()
+    let lo = pos.floor().to_u64()
+    let hi = std.num.min(lo + 1, s.len() - 1)
+    s[lo] + (pos - lo.to_f64()) * (s[hi] - s[lo])
+}
+
+/// Interquartile range `Q3 - Q1` (`scipy.stats.iqr`).
+pub fn iqr(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let s = x.to_vec()
+    std.slice.sort_by(mut s) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    pct(s, 0.75) - pct(s, 0.25)
+}
+
+priv fn average_ranks(x: [f64]) -> Vec<f64> {
+    let n = x.len()
+    let ord = [i for i in 0..n]
+    std.slice.sort_by(mut ord) { a, b => if x[a] < x[b] { .Less } else if x[a] > x[b] { .Greater } else { a.cmp(b) } }
+    let ranks: Vec<f64> = [0.0 for _ in 0..n]
+    let i: u64 = 0
+    while i < n {
+        let j = i + 1
+        while j < n && x[ord[j]] == x[ord[i]] { j += 1 }
+        let avg = 0.5 * ((i + 1).to_f64() + j.to_f64())
+        for k in i..j { ranks[ord[k]] = avg }
+        i = j
+    }
+    move ranks
+}
+
+/// Spearman rank correlation coefficient and two-sided p-value.
+pub fn spearmanr(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
+    same_len(x.len(), y.len())?
+    pearsonr(average_ranks(x), average_ranks(y))?
+}
+
+/// Mann-Whitney U rank test (asymptotic normal approximation without continuity correction,
+/// returning `(U1, two_sided_p_value)`).
+pub fn mannwhitneyu(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
+    need(!a.is_empty() && !b.is_empty(), "a")?
+    let n1 = a.len().to_f64()
+    let n2 = b.len().to_f64()
+    let combined = a.to_vec()
+    for v in b { combined.push(v) }
+    let ranks = average_ranks(combined)
+    let r1: f64 = 0.0
+    for i in 0..a.len() { r1 += ranks[i] }
+    let u1 = r1 - n1 * (n1 + 1.0) / 2.0
+    let mu = 0.5 * n1 * n2
+    let sigma = (n1 * n2 * (n1 + n2 + 1.0) / 12.0).sqrt()
+    let z = (u1 - mu).abs() / sigma
+    (u1, 2.0 * (1.0 - norm_cdf(z)))
+}
+
+/// Asymptotic Kolmogorov survival probability `P(sqrt(n) D_n >= x)` via alternating series.
+priv fn ks_survival(lam: f64) -> f64 {
+    if lam <= 0.0 { return 1.0 }
+    let sum: f64 = 0.0
+    let sign = 1.0
+    for k in 1u64..100 {
+        let kf = k.to_f64()
+        let term = 2.0 * sign * (-2.0 * kf * kf * lam * lam).exp()
+        sum += term
+        if term.abs() < 1e-12 { break }
+        sign = -sign
+    }
+    std.f64.max(std.f64.min(sum, 1.0), 0.0)
+}
+
+/// One-sample Kolmogorov-Smirnov goodness-of-fit test returning `(statistic, approx_p_value)`.
+pub fn ks_1samp(x: [f64], cdf: f64 -> f64) -> (f64, f64) fails { Error } {
+    need(!x.is_empty(), "x")?
+    let s = x.to_vec()
+    std.slice.sort_by(mut s) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    let n = s.len().to_f64()
+    let d: f64 = 0.0
+    for i in 0..s.len() {
+        let f = cdf(s[i])
+        let d_plus = (i + 1).to_f64() / n - f
+        let d_minus = f - i.to_f64() / n
+        d = std.f64.max(d, std.f64.max(d_plus, d_minus))
+    }
+    let en = n.sqrt()
+    let lam = (en + 0.12 + 0.11 / en) * d
+    (d, ks_survival(lam))
+}
+
+/// Kendall's tau-b rank correlation coefficient and asymptotic two-sided p-value.
+pub fn kendalltau(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
+    let n = x.len()
+    same_len(n, y.len())?
+    need(n >= 2, "x")?
+    let conc: f64 = 0.0
+    let disc: f64 = 0.0
+    let tx: f64 = 0.0
+    let ty: f64 = 0.0
+    for i in 0..n {
+        for j in i + 1..n {
+            let dx = x[i] - x[j]
+            let dy = y[i] - y[j]
+            if dx == 0.0 && dy == 0.0 { continue }
+            if dx == 0.0 { tx += 1.0 }
+            else if dy == 0.0 { ty += 1.0 }
+            else if dx * dy > 0.0 { conc += 1.0 }
+            else { disc += 1.0 }
+        }
+    }
+    let n0 = 0.5 * n.to_f64() * (n - 1).to_f64()
+    let denom = ((n0 - tx) * (n0 - ty)).sqrt()
+    if denom == 0.0 { return (std.f64.NAN, std.f64.NAN) }
+    let tau = (conc - disc) / denom
+    let nf = n.to_f64()
+    let var = (2.0 * (2.0 * nf + 5.0)) / (9.0 * nf * (nf - 1.0))
+    let z = tau.abs() / var.sqrt()
+    (tau, 2.0 * (1.0 - norm_cdf(z)))
+}
