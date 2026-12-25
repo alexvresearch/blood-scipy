@@ -1,0 +1,311 @@
+/// Further `scipy.stats` distributions and tests.
+namespace sci
+
+pub fn chi_ppf(p: f64, df: f64) -> f64 { chi2_ppf(p, df).sqrt() }
+pub fn f_ppf(p: f64, dfn: f64, dfd: f64) -> f64 { fdtri(dfn, dfd, 1.0 - p) }
+pub fn t_sf(x: f64, df: f64) -> f64 { 1.0 - t_cdf(x, df) }
+pub fn f_sf(x: f64, dfn: f64, dfd: f64) -> f64 { 1.0 - f_cdf(x, dfn, dfd) }
+pub fn norm_isf(p: f64) -> f64 { norm_ppf(1.0 - p) }
+
+pub fn levy_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z <= 0.0 { 0.0 } else { (scale / (2.0 * std.f64.PI * z * z * z)).sqrt() * (-scale / (2.0 * z)).exp() }
+}
+pub fn gibrat_pdf(x: f64) -> f64 { lognorm_pdf(x, 1.0) }
+pub fn gumbel_l_pdf(x: f64) -> f64 { let z = x.exp(); z * (-z).exp() }
+pub fn gumbel_r_ppf(p: f64) -> f64 { -(-(p.ln())).ln() }
+pub fn gumbel_l_ppf(p: f64) -> f64 { ( - (1.0 - p).ln() ).ln() }
+pub fn halfcauchy_pdf(x: f64) -> f64 { if x < 0.0 { 0.0 } else { 2.0 / (std.f64.PI * (1.0 + x * x)) } }
+pub fn pareto_ppf(p: f64, b: f64) -> f64 { (1.0 - p).pow(-1.0 / b) }
+pub fn powerlaw_pdf(x: f64, a: f64) -> f64 { if x < 0.0 || x > 1.0 { 0.0 } else { a * x.pow(a - 1.0) } }
+pub fn powerlaw_cdf(x: f64, a: f64) -> f64 { if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else { x.pow(a) } }
+pub fn powerlaw_ppf(p: f64, a: f64) -> f64 { p.pow(1.0 / a) }
+pub fn arcsine_pdf(x: f64) -> f64 { if x <= 0.0 || x >= 1.0 { 0.0 } else { 1.0 / (std.f64.PI * (x * (1.0 - x)).sqrt()) } }
+pub fn arcsine_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else { 2.0 / std.f64.PI * x.sqrt().asin() } }
+pub fn arcsine_ppf(p: f64) -> f64 { let s = (0.5 * std.f64.PI * p).sin(); s * s }
+pub fn anglit_pdf(x: f64) -> f64 {
+    if x <= -0.25 * std.f64.PI || x >= 0.25 * std.f64.PI { 0.0 } else { (2.0 * x).cos() }
+}
+pub fn anglit_cdf(x: f64) -> f64 {
+    if x <= -0.25 * std.f64.PI { 0.0 } else if x >= 0.25 * std.f64.PI { 1.0 } else { (x + 0.25 * std.f64.PI).sin() * (x + 0.25 * std.f64.PI).sin() }
+}
+pub fn foldcauchy_pdf(x: f64, c: f64) -> f64 {
+    if x < 0.0 { 0.0 } else { cauchy_pdf(x, c) + cauchy_pdf(-x, c) }
+}
+pub fn foldnorm_pdf(x: f64, c: f64) -> f64 {
+    if x < 0.0 { 0.0 } else { norm_pdf(x, c) + norm_pdf(-x, c) }
+}
+pub fn halfnorm_ppf(p: f64) -> f64 { norm_ppf(0.5 * (p + 1.0)) }
+pub fn rayleigh_ppf(p: f64, scale: f64 = 1.0) -> f64 { scale * (-2.0 * (1.0 - p).ln()).sqrt() }
+pub fn expon_sf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { 1.0 - expon_cdf(x, loc, scale) }
+pub fn logistic_sf(x: f64) -> f64 { 1.0 - logistic_cdf(x) }
+
+pub fn ttest_ind_from_stats(m1: f64, s1: f64, n1: f64, m2: f64, s2: f64, n2: f64, equal_var: bool = true) -> (f64, f64) {
+    let diff = m1 - m2
+    if equal_var {
+        let df = n1 + n2 - 2.0
+        let sp2 = ((n1 - 1.0) * s1 * s1 + (n2 - 1.0) * s2 * s2) / df
+        let t = diff / (sp2 * (1.0 / n1 + 1.0 / n2)).sqrt()
+        return (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+    }
+    let sa = s1 * s1 / n1
+    let sb = s2 * s2 / n2
+    let t = diff / (sa + sb).sqrt()
+    let df = (sa + sb) * (sa + sb) / (sa * sa / (n1 - 1.0) + sb * sb / (n2 - 1.0))
+    (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+}
+
+/// Friedman chi-square for three paired samples of equal length.
+pub fn friedmanchisquare(a: [f64], b: [f64], c: [f64]) -> (f64, f64) fails { Error } {
+    same_len(a.len(), b.len())?
+    same_len(a.len(), c.len())?
+    need(a.len() >= 2, "a")?
+    let n = a.len()
+    let r1: f64 = 0.0
+    let r2: f64 = 0.0
+    let r3: f64 = 0.0
+    for i in 0..n {
+        let ranks = average_ranks([a[i], b[i], c[i]])
+        r1 += ranks[0]; r2 += ranks[1]; r3 += ranks[2]
+    }
+    let stat = 12.0 / (n.to_f64() * 3.0 * 4.0) * (r1 * r1 + r2 * r2 + r3 * r3) - 3.0 * n.to_f64() * 4.0
+    (stat, chi2_sf(stat, 2.0))
+}
+
+pub fn ansari(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
+    need(!a.is_empty() && !b.is_empty(), "a")?
+    let n = a.len()
+    let m = b.len()
+    let all: Vec<f64> = []
+    for v in a { all.push(v) }
+    for v in b { all.push(v) }
+    let ranks = average_ranks(all)
+    let nn = (n + m).to_f64()
+    let sym: Vec<f64> = [std.f64.min(ranks[i], nn - ranks[i] + 1.0) for i in 0..ranks.len()]
+    let stat: f64 = 0.0
+    for i in 0..n { stat += sym[i] }
+    let mu = if (n + m) % 2 == 0 { n.to_f64() * (nn + 2.0) / 4.0 } else { n.to_f64() * (nn + 1.0) * (nn + 1.0) / (4.0 * nn) }
+    let repeats = has_ties(all)
+    let var = if repeats {
+        let fac: f64 = 0.0
+        for v in sym { fac += v * v }
+        if (n + m) % 2 == 0 {
+            m.to_f64() * n.to_f64() * (16.0 * fac - nn * (nn + 2.0) * (nn + 2.0)) / (16.0 * nn * (nn - 1.0))
+        } else {
+            m.to_f64() * n.to_f64() * (16.0 * nn * fac - (nn + 1.0).pow(4.0)) / (16.0 * nn * nn * (nn - 1.0))
+        }
+    } else if (n + m) % 2 == 0 {
+        m.to_f64() * n.to_f64() * (nn + 2.0) * (nn - 2.0) / 48.0 / (nn - 1.0)
+    } else {
+        n.to_f64() * m.to_f64() * (nn + 1.0) * (3.0 + nn * nn) / (48.0 * nn * nn)
+    }
+    let z = (mu - stat) / var.sqrt()
+    (stat, 2.0 * (1.0 - norm_cdf(z.abs())))
+}
+priv fn has_ties(x: [f64]) -> bool {
+    let s = sorted_f(x)
+    for i in 1..s.len() { if s[i] == s[i - 1] { return true } }
+    false
+}
+
+pub fn mood(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
+    need(!a.is_empty() && !b.is_empty() && a.len() + b.len() >= 3, "a")?
+    let n = a.len().to_f64()
+    let m = b.len().to_f64()
+    let nn = n + m
+    let all: Vec<f64> = []
+    for v in a { all.push(v) }
+    for v in b { all.push(v) }
+    let mu = n * (nn * nn - 1.0) / 12.0
+    if !has_ties(all) {
+        let ranks = average_ranks(all)
+        let mid = 0.5 * (nn + 1.0)
+        let stat: f64 = 0.0
+        for i in 0..a.len() { let d = ranks[i] - mid; stat += d * d }
+        let var = n * m * (nn + 1.0) * (nn * nn - 4.0) / 180.0
+        let z = (stat - mu) / var.sqrt()
+        return (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+    }
+    let pooled = sorted_f(all)
+    let xs = sorted_f(a)
+    let uniq: Vec<f64> = []
+    let counts: Vec<u64> = []
+    let i: u64 = 0
+    while i < pooled.len() {
+        let j = i + 1
+        while j < pooled.len() && pooled[j] == pooled[i] { j += 1 }
+        uniq.push(pooled[i])
+        counts.push(j - i)
+        i = j
+    }
+    let stat: f64 = 0.0
+    let seen: u64 = 0
+    let tie_term: f64 = 0.0
+    for j in 0..uniq.len() {
+        let t = counts[j]
+        let start = seen + 1
+        let phi: f64 = 0.0
+        for r in 0..t {
+            let rank = (start + r).to_f64()
+            let d = rank - 0.5 * (nn + 1.0)
+            phi += d * d
+        }
+        phi /= t.to_f64()
+        let ax: u64 = 0
+        for v in xs { if v == uniq[j] { ax += 1 } }
+        stat += ax.to_f64() * phi
+        let s_hi = (seen + t).to_f64()
+        let s_lo = seen.to_f64()
+        let tf = t.to_f64()
+        tie_term += tf * (tf * tf - 1.0) * (tf * tf - 4.0 + 15.0 * (nn - s_hi - s_lo) * (nn - s_hi - s_lo))
+        seen += t
+    }
+    let var = m * n * (nn + 1.0) * (nn * nn - 4.0) / 180.0 - m * n / (180.0 * nn * (nn - 1.0)) * tie_term
+    let z = (stat - mu) / var.sqrt()
+    (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+}
+
+pub fn expectile(x: [f64], alpha: f64 = 0.5) -> f64 fails { Error } {
+    need(!x.is_empty() && alpha > 0.0 && alpha < 1.0, "x")?
+    let mu = mean_f(x)
+    for _ in 0u64..50 {
+        let wsum: f64 = 0.0
+        let xsum: f64 = 0.0
+        for v in x {
+            let w = if v >= mu { alpha } else { 1.0 - alpha }
+            wsum += w
+            xsum += w * v
+        }
+        let next = xsum / wsum
+        if (next - mu).abs() < 1e-14 { return next }
+        mu = next
+    }
+    mu
+}
+
+pub fn boxcox_llf(lmb: f64, x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let y: Vec<f64> = [if lmb == 0.0 { v.ln() } else { (v.pow(lmb) - 1.0) / lmb } for v in x]
+    let m = mean_f(y)
+    let s: f64 = 0.0
+    for v in y { s += (v - m) * (v - m) }
+    let n = x.len().to_f64()
+    let ll = -0.5 * n * (s / n).ln()
+    let slog: f64 = 0.0
+    for v in x { need(v > 0.0, "x")?; slog += v.ln() }
+    ll + (lmb - 1.0) * slog
+}
+
+pub fn boxcox_apply(x: [f64], lmb: f64) -> Vec<f64> fails { Error } {
+    let out: Vec<f64> = []
+    for v in x {
+        need(v > 0.0, "x")?
+        out.push(if lmb == 0.0 { v.ln() } else { (v.pow(lmb) - 1.0) / lmb })
+    }
+    move out
+}
+
+pub fn yeojohnson(x: [f64], lmb: f64) -> Vec<f64> {
+    [yeojohnson_one(v, lmb) for v in x]
+}
+priv fn yeojohnson_one(x: f64, lmb: f64) -> f64 {
+    if x >= 0.0 {
+        if lmb == 0.0 { (x + 1.0).ln() } else { ((x + 1.0).pow(lmb) - 1.0) / lmb }
+    } else {
+        if lmb == 2.0 { -(-x + 1.0).ln() } else { -((-x + 1.0).pow(2.0 - lmb) - 1.0) / (2.0 - lmb) }
+    }
+}
+
+pub fn cumfreq(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
+    need(!x.is_empty() && bins > 0, "x")?
+    let lo = x[0]
+    let hi = x[0]
+    for v in x { lo = std.f64.min(lo, v); hi = std.f64.max(hi, v) }
+    if hi == lo { hi = lo + 1.0 }
+    let width = (hi - lo) / bins.to_f64()
+    let counts: Vec<f64> = [0.0 for _ in 0..bins]
+    for v in x {
+        let k = if v == hi { bins - 1 } else { ((v - lo) / width).floor().to_u64() }
+        if k < bins { counts[k] += 1.0 }
+    }
+    let acc: f64 = 0.0
+    for i in 0..bins { acc += counts[i]; counts[i] = acc }
+    move counts
+}
+
+pub fn relfreq(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
+    let c = cumfreq(x, bins)?
+    let n = x.len().to_f64()
+    let out: Vec<f64> = [0.0 for _ in 0..bins]
+    let prev = 0.0
+    for i in 0..bins { out[i] = (c[i] - prev) / n; prev = c[i] }
+    move out
+}
+
+pub fn differential_entropy(x: [f64]) -> f64 fails { Error } {
+    need(x.len() >= 2, "x")?
+    let s = sorted_f(x)
+    let n = s.len()
+    let m = (n.to_f64().sqrt()).floor().to_u64()
+    let mm = std.num.max(m, 1)
+    let acc: f64 = 0.0
+    for i in 0..n {
+        let lo = if i > mm { i - mm } else { 0 }
+        let hi = std.num.min(n - 1, i + mm)
+        let d = s[hi] - s[lo]
+        if d > 0.0 { acc += d.ln() }
+    }
+    acc / n.to_f64() + (n.to_f64() / (2.0 * mm.to_f64())).ln() + 0.5772156649015329
+}
+
+/// Two-sided Fisher exact p-value for a 2x2 table `[[a, b], [c, d]]`.
+pub fn fisher_exact(a: u64, b: u64, c: u64, d: u64) -> (f64, f64) {
+    let oddsr = if b == 0 || c == 0 { std.f64.INFINITY } else { (a * d).to_f64() / (b * c).to_f64() }
+    let n = a + b + c + d
+    let row1 = a + b
+    let col1 = a + c
+    let lo = if row1 + col1 > n { row1 + col1 - n } else { 0 }
+    let hi = std.num.min(row1, col1)
+    let pobs = hyper_p(a, row1, col1, n)
+    let p: f64 = 0.0
+    for k in lo..hi + 1 {
+        let pk = hyper_p(k, row1, col1, n)
+        if pk <= pobs + 1e-12 { p += pk }
+    }
+    (oddsr, std.f64.min(p, 1.0))
+}
+priv fn hyper_p(k: u64, row1: u64, col1: u64, n: u64) -> f64 {
+    (lgamma((row1 + 1).to_f64()) + lgamma((n - row1 + 1).to_f64()) + lgamma((col1 + 1).to_f64()) + lgamma((n - col1 + 1).to_f64())
+        - lgamma((k + 1).to_f64()) - lgamma((row1 - k + 1).to_f64()) - lgamma((col1 - k + 1).to_f64()) - lgamma((n + k - row1 - col1 + 1).to_f64())
+        - lgamma((n + 1).to_f64())).exp()
+}
+
+pub fn chi2_contingency(table: arr.Array<f64>) -> (f64, f64, u64) fails { Error } {
+    let sh = table.shape()
+    need(sh.len() == 2 && sh[0] >= 2 && sh[1] >= 2, "table")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let v = table.values()
+    let rs: Vec<f64> = [0.0 for _ in 0..rows]
+    let cs: Vec<f64> = [0.0 for _ in 0..cols]
+    let tot: f64 = 0.0
+    for i in 0..rows { for j in 0..cols { rs[i] += v[i * cols + j]; cs[j] += v[i * cols + j]; tot += v[i * cols + j] } }
+    need(tot > 0.0, "table")?
+    let stat: f64 = 0.0
+    for i in 0..rows {
+        for j in 0..cols {
+            let e = rs[i] * cs[j] / tot
+            if e > 0.0 { let d = v[i * cols + j] - e; stat += d * d / e }
+        }
+    }
+    let df = (rows - 1) * (cols - 1)
+    (stat, chi2_sf(stat, df.to_f64()), df)
+}
+
+pub fn binomtest(k: u64, n: u64, p: f64 = 0.5) -> f64 fails { Error } {
+    need(k <= n && p > 0.0 && p < 1.0, "k")?
+    let pk = binom_pmf(k, n, p)
+    let s: f64 = 0.0
+    for i in 0..n + 1 { let pi = binom_pmf(i, n, p); if pi <= pk + 1e-15 { s += pi } }
+    std.f64.min(s, 1.0)
+}

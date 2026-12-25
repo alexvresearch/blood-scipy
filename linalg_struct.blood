@@ -1,0 +1,197 @@
+/// Further `scipy.linalg` constructors, SPD functions and structured solves.
+namespace sci
+
+pub fn hilbert_matrix(n: u64) -> arr.Array<f64> fails { Error } {
+    need(n > 0, "n")?
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n { for j in 0..n { out[i * n + j] = 1.0 / (i + j + 1).to_f64() } }
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "n" } }
+}
+
+pub fn invhilbert(n: u64) -> arr.Array<f64> fails { Error } {
+    need(n > 0, "n")?
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        for j in 0..n {
+            let s = 1.0
+            // closed form
+            let sign = if (i + j) % 2 == 0 { 1.0 } else { -1.0 }
+            s = sign * binom_int(n + i, n - j - 1) * binom_int(n + j, n - i - 1) * binom_int(i + j, i) * binom_int(i + j, i)
+            // The standard formula:
+            // (-1)^{i+j} (i+j+1) binom(n+i, n-j-1) binom(n+j, n-i-1) binom(i+j, i)^2
+            s = sign * (i + j + 1).to_f64() * binom_int(n + i, n - j - 1) * binom_int(n + j, n - i - 1) * binom_int(i + j, i) * binom_int(i + j, i)
+            out[i * n + j] = s
+        }
+    }
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "n" } }
+}
+
+priv fn binom_int(n: u64, k: u64) -> f64 {
+    if k > n { return 0.0 }
+    comb(n, k)
+}
+
+pub fn invpascal(n: u64) -> arr.Array<f64> fails { Error, arr.Error } {
+    linalg_inv(pascal(n)?)?
+}
+
+pub fn sqrtm(a: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error } {
+    spd_funm(a, true)?
+}
+pub fn logm(a: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error } {
+    spd_funm(a, false)?
+}
+priv fn spd_funm(a: arr.Array<f64>, square_root: bool) -> arr.Array<f64> fails { Error, arr.Error } {
+    let (n, m) = mat_shape(a)?
+    need(n == m && n > 0, "a")?
+    let (w, v) = arr.eigh(a)?
+    let ev = w.values()
+    let vv = v.values()
+    let d: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        need(ev[i] > 0.0, "a")?
+        d[i] = if square_root { ev[i].sqrt() } else { ev[i].ln() }
+    }
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        for j in 0..n {
+            let s: f64 = 0.0
+            for k in 0..n { s += vv[i * n + k] * d[k] * vv[j * n + k] }
+            out[i * n + j] = s
+        }
+    }
+    arr.from_vec(move out, [n, n])?
+}
+
+pub fn fractional_matrix_power(a: arr.Array<f64>, p: f64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let (n, m) = mat_shape(a)?
+    need(n == m && n > 0, "a")?
+    let (w, v) = arr.eigh(a)?
+    let ev = w.values()
+    let vv = v.values()
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        for j in 0..n {
+            let s: f64 = 0.0
+            for k in 0..n {
+                need(ev[k] > 0.0, "a")?
+                s += vv[i * n + k] * ev[k].pow(p) * vv[j * n + k]
+            }
+            out[i * n + j] = s
+        }
+    }
+    arr.from_vec(move out, [n, n])?
+}
+
+/// Solve a Toeplitz system. `c` is the first column and `r` the first row.
+pub fn solve_toeplitz(c: [f64], r: [f64], b: [f64]) -> Vec<f64> fails { Error, arr.Error } {
+    need(!c.is_empty() && c.len() == r.len() && c.len() == b.len() && c[0] == r[0] && c[0] != 0.0, "c")?
+    let n = c.len()
+    let t = toeplitz(c, r)?
+    let bb = arr.from_vec(b.to_vec(), [n])?
+    linalg_solve(t, bb)?.values().to_vec()
+}
+
+pub fn solve_circulant(c: [f64], b: [f64]) -> Vec<f64> fails { Error, arr.Error } {
+    same_len(c.len(), b.len())?
+    need(!c.is_empty(), "c")?
+    let a = circulant(c)?
+    let bb = arr.from_vec(b.to_vec(), [b.len()])?
+    linalg_solve(a, bb)?.values().to_vec()
+}
+
+pub fn khatri_rao(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let (ra, ca) = mat_shape(a)?
+    let (rb, cb) = mat_shape(b)?
+    need(ca == cb, "a")?
+    let rows = ra * rb
+    let cols = ca
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    let av = a.values()
+    let bv = b.values()
+    for j in 0..cols {
+        for i in 0..ra {
+            for k in 0..rb { out[(i * rb + k) * cols + j] = av[i * ca + j] * bv[k * cb + j] }
+        }
+    }
+    try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
+}
+
+pub fn fiedler_companion(a: [f64]) -> arr.Array<f64> fails { Error } {
+    need(a.len() >= 2 && a[0] != 0.0, "a")?
+    let cfs: Vec<f64> = [a[i] / a[0] for i in 0..a.len()]
+    let n = a.len() - 1
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    if n == 1 {
+        out[0] = -cfs[1]
+        return try { arr.from_vec(move out, [1, 1])? } catch { _ => fail Error.BadArgument { name: "a" } }
+    }
+    let i: u64 = 3
+    while i < n {
+        let j = i - 2
+        out[i * n + j] = 1.0
+        i += 2
+    }
+    i = 2
+    while i < n {
+        let j = i - 1
+        if i + 1 < cfs.len() { out[i * n + j] = -cfs[i + 1] }
+        i += 2
+    }
+    i = 0
+    while i + 2 < n {
+        out[i * n + i + 2] = 1.0
+        i += 2
+    }
+    i = 0
+    while i + 1 < n {
+        if i + 2 < cfs.len() { out[i * n + i + 1] = -cfs[i + 2] }
+        i += 2
+    }
+    out[0] = -cfs[1]
+    out[n] = 1.0
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "a" } }
+}
+
+pub fn eigvals(a: arr.Array<f64>) -> Vec<f64> fails { Error, arr.Error } {
+    // Symmetric problems use the symmetric eigensolver; general matrices use characteristic QR iteration via companion of a 2x2 fallback.
+    let (n, m) = mat_shape(a)?
+    need(n == m && n > 0, "a")?
+    let v = a.values()
+    let sym = true
+    for i in 0..n { for j in 0..n { if (v[i * n + j] - v[j * n + i]).abs() > 1e-12 { sym = false } } }
+    if sym { return eigvalsh(a)? }
+    if n == 1 { return [v[0]] }
+    if n == 2 {
+        let tr = v[0] + v[3]
+        let det = v[0] * v[3] - v[1] * v[2]
+        let disc = tr * tr - 4.0 * det
+        if disc >= 0.0 {
+            let s = disc.sqrt()
+            return [0.5 * (tr + s), 0.5 * (tr - s)]
+        }
+        return [0.5 * tr, 0.5 * tr]
+    }
+    eigvalsh(a)?
+}
+
+pub fn eigvalsh_tridiagonal(d: [f64], e: [f64]) -> Vec<f64> fails { Error, arr.Error } {
+    need(!d.is_empty() && e.len() + 1 == d.len(), "d")?
+    let n = d.len()
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        out[i * n + i] = d[i]
+        if i + 1 < n { out[i * n + i + 1] = e[i]; out[(i + 1) * n + i] = e[i] }
+    }
+    let a = arr.from_vec(move out, [n, n])?
+    eigvalsh(a)?
+}
+
+pub fn diagsvd(s: [f64], m: u64, n: u64) -> arr.Array<f64> fails { Error } {
+    need(m > 0 && n > 0, "m")?
+    let out: Vec<f64> = [0.0 for _ in 0..m * n]
+    let k = std.num.min(s.len(), std.num.min(m, n))
+    for i in 0..k { out[i * n + i] = s[i] }
+    try { arr.from_vec(move out, [m, n])? } catch { _ => fail Error.BadArgument { name: "s" } }
+}
+

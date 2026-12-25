@@ -26,8 +26,22 @@ fn same_numbers(want: [f64], got: [f64], tol: f64) -> bool {
 fn grid(flat: [f64], rows: u64, cols: u64) -> arr.Array<f64> fails { Error } {
     try { arr.from_vec<f64>(flat.to_vec(), [rows, cols])? } catch { _ => fail Error.BadArgument { name: "shape" } }
 }
+fn canon_labs(labs: [u64]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..labs.len() {
+        let lab = 0.0
+        for j in 0..i { if labs[j] == labs[i] { lab = out[j]; break } }
+        if lab == 0.0 {
+            let next = 1.0
+            for v in out { if v >= next { next = v + 1.0 } }
+            lab = next
+        }
+        out.push(lab)
+    }
+    move out
+}
 
-fn check_case(line: str) -> Verdict fails { std.Malformed, Error } {
+fn check_case(line: str) -> Verdict fails { std.Malformed, Error, arr.Error } {
     let part = std.text.split(line, "\t")
     let op = part[0]
     let p = std.text.split(part[1], "|")
@@ -267,7 +281,7 @@ fn check_case(line: str) -> Verdict fails { std.Malformed, Error } {
         "zetac" => [zetac(a[0])],
         "jn" => [jn(a[0].to_i64(), a[1])],
         "yn" => [yn(a[0].to_i64(), a[1])],
-        "spherical_jn" => [spherical_jn(a[0].to_i64(), a[1])],
+        "spherical_jn" => [if a.len() >= 2 { spherical_jn(a[0].to_i64(), a[1]) } else { spherical_jn(real(p[0])?.to_i64(), a[0]) }],
         "spherical_yn" => [spherical_yn(a[0].to_i64(), a[1])],
         "sindg" => [sindg(a[0])],
         "cosdg" => [cosdg(a[0])],
@@ -376,7 +390,222 @@ fn check_case(line: str) -> Verdict fails { std.Malformed, Error } {
             m.to_dense()?.values().to_vec()
         }
         "diags" => diags(a).to_dense()?.values().to_vec(),
+        "exp1" => [exp1(a[0])],
+        "expi" => [expi(a[0])],
+        "expn" => [expn(real(p[0])?.to_u64(), a[0])],
+        "si" => [si(a[0])],
+        "ci" => [ci(a[0])],
+        "sici" => { let (s, c) = sici(a[0]); [s, c] }
+        "fresnel" => { let (s, c) = fresnel(a[0]); [s, c] }
+        "eval_legendre" => [eval_legendre(real(p[0])?.to_u64(), a[0])],
+        "eval_chebyt" => [eval_chebyt(real(p[0])?.to_u64(), a[0])],
+        "eval_chebyu" => [eval_chebyu(real(p[0])?.to_u64(), a[0])],
+        "eval_laguerre" => [eval_laguerre(real(p[0])?.to_u64(), a[0])],
+        "eval_hermite" => [eval_hermite(real(p[0])?.to_u64(), a[0])],
+        "eval_gegenbauer" => [eval_gegenbauer(real(p[0])?.to_u64(), real(p[1])?, a[0])],
+        "factorialk" => [factorialk(real(p[0])?.to_u64(), real(p[1])?.to_u64())],
+        "bernoulli" => [bernoulli(real(p[0])?.to_u64())],
+        "airy" => { let (ai, aip, bi, bip) = airy(a[0]); [ai, aip, bi, bip] }
+        "ellipkinc" => [ellipkinc(a[0], a[1])],
+        "circvar" => [circvar(a)?],
+        "circstd" => [circstd(a)?],
+        "energy_distance" => [energy_distance(a, arrs[1])?],
+        "find_repeats" => {
+            let (vals, counts) = find_repeats(a)
+            let out = vals.clone()
+            for c in counts { out.push(c.to_f64()) }
+            move out
+        }
+        "combine_pvalues" => { let (s, p) = combine_pvalues(a)?; [s, p] }
+        "false_discovery_control" => false_discovery_control(a)?,
+        "chi_pdf" => [chi_pdf(a[0], a[1])],
+        "chi_cdf" => [chi_cdf(a[0], a[1])],
+        "f_pdf" => [f_pdf(a[0], a[1], a[2])],
+        "logistic_ppf" => [logistic_ppf(a[0])],
+        "cauchy_ppf" => [cauchy_ppf(a[0])],
+        "laplace_ppf" => [laplace_ppf(a[0])],
+        "gumbel_l_cdf" => [gumbel_l_cdf(a[0])],
+        "levy_cdf" => [levy_cdf(a[0])],
+        "halfcauchy_cdf" => [halfcauchy_cdf(a[0])],
+        "gibrat_cdf" => [gibrat_cdf(a[0])],
+        "beta_ppf" => [beta_ppf(a[0], a[1], a[2])],
+        "gamma_ppf" => [gamma_ppf(a[0], a[1])],
+        "levene" => { let (s, p) = levene(a, arrs[1])?; [s, p] }
+        "kaiser_beta" => [kaiser_beta(a[0])],
+        "kaiser_atten" => [kaiser_atten(real(p[0])?.to_u64(), a[0])],
+        "decimate" => decimate(a, real(p[0])?.to_u64())?,
+        "freqz" => {
+            let (w, hr, hi) = freqz(a, arrs[1], real(p[0])?.to_u64())?
+            let out = w.clone()
+            for i in 0..hr.len() { out.push(hr[i]); out.push(hi[i]) }
+            move out
+        }
+        "peak_prominences" => {
+            let peaks: Vec<u64> = [v.to_u64() for v in arrs[1]]
+            peak_prominences(a, peaks)?
+        }
+        "convolve2d" => convolve2d(a, real(p[0])?.to_u64(), real(p[1])?.to_u64(), arrs[1], real(p[2])?.to_u64(), real(p[3])?.to_u64())?,
+        "upfirdn" => upfirdn(a, arrs[1], real(p[0])?.to_u64(), real(p[1])?.to_u64())?,
+        "svdvals" => try { svdvals(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)? } catch { _ => fail Error.BadArgument { name: "a" } }
+        "cho_factor" => try { cho_factor(grid(a, real(p[0])?.to_u64(), real(p[0])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "a" } }
+        "cho_solve" => {
+            let n = real(p[0])?.to_u64()
+            cho_solve(grid(a, n, n)?, arrs[1], true)?
+        }
+        "lu_solve" => {
+            let n = real(p[0])?.to_u64()
+            lu_solve(lu(grid(a, n, n)?)?, arrs[1])?
+        }
+        "helmert" => try { helmert(real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "n" } }
+        "fiedler" => try { fiedler(a)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "a" } }
+        "convolution_matrix" => try { convolution_matrix(a, real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "a" } }
+        "subspace_angles" => [subspace_angles(a, arrs[1])?],
+        "polar" => {
+            let n = real(p[0])?.to_u64()
+            let m = grid(a, n, n)?
+            let (u, pmat) = try { polar(m)? } catch { _ => fail Error.BadArgument { name: "a" } }
+            let rec: Vec<f64> = [0.0 for _ in 0..n * n]
+            for i in 0..n {
+                for j in 0..n {
+                    let s: f64 = 0.0
+                    for k in 0..n { s += u.values()[i * n + k] * pmat.values()[k * n + j] }
+                    rec[i * n + j] = s
+                }
+            }
+            move rec
+        }
+        "eigvalsh" => try { eigvalsh(grid(a, real(p[0])?.to_u64(), real(p[0])?.to_u64())?)? } catch { _ => fail Error.BadArgument { name: "a" } }
+        "maximum_position" => {
+            let (r, c) = maximum_position(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?
+            [r.to_f64(), c.to_f64()]
+        }
+        "minimum_position" => {
+            let (r, c) = minimum_position(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?
+            [r.to_f64(), c.to_f64()]
+        }
+        "sobel" => try { sobel(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "gaussian_filter" => try { gaussian_filter(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "median_filter" => try { median_filter(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "white_tophat" => try { white_tophat(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "black_tophat" => try { black_tophat(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "morphological_gradient" => try { morphological_gradient(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "binary_fill_holes" => {
+            let img = try { arr.from_vec<bool>([v != 0.0 for v in a], [real(p[0])?.to_u64(), real(p[1])?.to_u64()])? } catch { _ => fail Error.BadArgument { name: "img" } }
+            let filled = try { binary_fill_holes(img)? } catch { _ => fail Error.BadArgument { name: "img" } }
+            [if v { 1.0 } else { 0.0 } for v in filled.values()]
+        }
+        "histogram" => [v.to_f64() for v in histogram(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?, real(p[3])?, real(p[4])?.to_u64())?],
+        "linkage_average" => try { linkage_average(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        "fcluster" => {
+            let n = real(p[0])?.to_u64()
+            let labs = fcluster(grid(a, n, 4)?, real(p[1])?.to_u64())?
+            canon_labs(labs)
+        }
+        "shi" => [shi(a[0])],
+        "chi" => [chi(a[0])],
+        "shichi" => { let (s, c) = shichi(a[0]); [s, c] }
+        "spence" => [spence(a[0])],
+        "ellipeinc" => [ellipeinc(a[0], a[1])],
+        "eval_chebys" => [eval_chebys(real(p[0])?.to_u64(), a[0])],
+        "eval_chebyc" => [eval_chebyc(real(p[0])?.to_u64(), a[0])],
+        "eval_hermitenorm" => [eval_hermitenorm(real(p[0])?.to_u64(), a[0])],
+        "eval_genlaguerre" => [eval_genlaguerre(real(p[0])?.to_u64(), real(p[1])?, a[0])],
+        "eval_jacobi" => [eval_jacobi(real(p[0])?.to_u64(), real(p[1])?, real(p[2])?, a[0])],
+        "eval_sh_legendre" => [eval_sh_legendre(real(p[0])?.to_u64(), a[0])],
+        "eval_sh_chebyt" => [eval_sh_chebyt(real(p[0])?.to_u64(), a[0])],
+        "eval_sh_chebyu" => [eval_sh_chebyu(real(p[0])?.to_u64(), a[0])],
+        "euler" => [euler(real(p[0])?.to_u64())],
+        "bdtr" => [bdtr(real(p[0])?.to_u64(), real(p[1])?.to_u64(), a[0])],
+        "chdtr" => [chdtr(a[0], a[1])],
+        "fdtr" => [fdtr(a[0], a[1], a[2])],
+        "gdtr" => [gdtr(a[0], a[1], a[2])],
+        "pdtr" => [pdtr(real(p[0])?.to_u64(), a[0])],
+        "jv" => [jv(real(p[0])?, a[0])],
+        "chi_ppf" => [chi_ppf(a[0], a[1])],
+        "f_ppf" => [f_ppf(a[0], a[1], a[2])],
+        "levy_pdf" => [levy_pdf(a[0])],
+        "powerlaw_cdf" => [powerlaw_cdf(a[0], a[1])],
+        "arcsine_cdf" => [arcsine_cdf(a[0])],
+        "gibrat_pdf" => [gibrat_pdf(a[0])],
+        "friedmanchisquare" => { let (s, pv) = friedmanchisquare(a, arrs[1], arrs[2])?; [s, pv] }
+        "ansari" => { let (s, pv) = ansari(a, arrs[1])?; [s, pv] }
+        "mood" => { let (s, pv) = mood(a, arrs[1])?; [s, pv] }
+        "expectile" => [expectile(a, real(p[0])?)?],
+        "boxcox_llf" => [boxcox_llf(a[0], arrs[1])?],
+        "fisher_exact" => { let (s, pv) = fisher_exact(real(p[0])?.to_u64(), real(p[1])?.to_u64(), real(p[2])?.to_u64(), real(p[3])?.to_u64()); [s, pv] }
+        "chi2_contingency" => { let (s, pv, df) = chi2_contingency(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?; [s, pv, df.to_f64()] }
+        "binomtest" => [binomtest(real(p[0])?.to_u64(), real(p[1])?.to_u64(), a[0])?],
+        "ttest_ind_from_stats" => { let (s, pv) = ttest_ind_from_stats(a[0], a[1], a[2], a[3], a[4], a[5], true); [s, pv] }
+        "kaiserord" => { let (n, b) = kaiserord(a[0], a[1])?; [n.to_f64(), b] }
+        "butter" => { let (b, aa) = butter(real(p[0])?.to_u64(), a[0])?; let out = b.clone(); for v in aa { out.push(v) }; move out }
+        "cheby1" => { let (b, aa) = cheby1(real(p[0])?.to_u64(), real(p[1])?, a[0])?; let out = b.clone(); for v in aa { out.push(v) }; move out }
+        "filtfilt" => filtfilt(a, arrs[1], arrs[2])?,
+        "correlate2d" => correlate2d(a, real(p[0])?.to_u64(), real(p[1])?.to_u64(), arrs[1], real(p[2])?.to_u64(), real(p[3])?.to_u64())?,
+        "group_delay" => { let (_, gd) = group_delay(a, arrs[1], real(p[0])?.to_u64())?; gd }
+        "lombscargle" => lombscargle(a, arrs[1], arrs[2])?,
+        "peak_widths" => {
+            let peaks: Vec<u64> = [v.to_u64() for v in arrs[1]]
+            peak_widths(a, peaks)?
+        }
+        "hilbert_matrix" => try { hilbert_matrix(real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "n" } }
+        "invhilbert" => try { invhilbert(real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "n" } }
+        "invpascal" => try { invpascal(real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "n" } }
+        "sqrtm" => try { sqrtm(grid(a, real(p[0])?.to_u64(), real(p[0])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "a" } }
+        "logm" => try { logm(grid(a, real(p[0])?.to_u64(), real(p[0])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "a" } }
+        "solve_toeplitz" => solve_toeplitz(a, arrs[1], arrs[2])?,
+        "solve_circulant" => solve_circulant(a, arrs[1])?,
+        "fiedler_companion" => try { fiedler_companion(a)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "a" } }
+        "eigvalsh_tridiagonal" => eigvalsh_tridiagonal(a, arrs[1])?,
+        "zoom" => try { zoom(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "rotate" => try { rotate(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "shift" => try { shift(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_i64(), real(p[3])?.to_i64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "distance_transform_edt" => {
+            let img = try { arr.from_vec<bool>([v != 0.0 for v in a], [real(p[0])?.to_u64(), real(p[1])?.to_u64()])? } catch { _ => fail Error.BadArgument { name: "img" } }
+            try { distance_transform_edt(img)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "ward" => try { ward(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        "weighted" => try { weighted(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        "centroid" => try { centroid(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        "median_linkage" => try { median_linkage(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        "leaves_list" => [v.to_f64() for v in leaves_list(grid(a, real(p[0])?.to_u64(), 4)?)?],
+        "rosen" => [rosen(a)?],
+        "rosen_der" => rosen_der(a)?,
+        "griddata" => griddata(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, arrs[1], grid(arrs[2], real(p[2])?.to_u64(), real(p[1])?.to_u64())?)?,
+        "romb" => [romb(a, real(p[0])?)?],
+        "dst" => dst(a),
+        "next_fast_len" => [next_fast_len(real(p[0])?.to_u64()).to_f64()],
+        "rfft2" => {
+            let (re, im) = rfft2(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?
+            let out = re.clone()
+            for v in im { out.push(v) }
+            move out
+        }
+        "yule" => [yule(a, arrs[1])?],
+        "rogerstanimoto" => [rogerstanimoto(a, arrs[1])?],
+        "russellrao" => [russellrao(a, arrs[1])?],
+        "sokalsneath" => [sokalsneath(a, arrs[1])?],
+        "jensenshannon" => [jensenshannon(a, arrs[1])?],
+        "directed_hausdorff" => [directed_hausdorff(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, grid(arrs[1], real(p[2])?.to_u64(), real(p[1])?.to_u64())?)?],
+        "minkowski_distance_p" => [minkowski_distance_p(a, arrs[1], real(p[0])?)?],
+        "geometric_slerp" => geometric_slerp(a, arrs[1], real(p[0])?)?,
+        "bicgstab" => {
+            let m = CsrMatrix.from_dense(grid(a, real(p[0])?.to_u64(), real(p[0])?.to_u64())?)?
+            bicgstab(m, arrs[1])?
+        }
+        "maximum_filter" => try { maximum_filter(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "minimum_filter" => try { minimum_filter(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "uniform_filter" => try { uniform_filter(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "morphological_laplace" => try { morphological_laplace(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        "lu_factor" => {
+            let f = lu_factor(grid(a, real(p[0])?.to_u64(), real(p[0])?.to_u64())?)?
+            let n = real(p[0])?.to_u64()
+            let out: Vec<f64> = []
+            for i in 0..n { for j in 0..n { out.push(if i > j { f.l.values()[i * n + j] } else { f.u.values()[i * n + j] }) } }
+            move out
+        }
         _ => return .Unknown,
     }
-    if same_numbers(want, got, tol) { .Same } else { .Different }
+    let labs: Vec<u64> = [v.to_u64() for v in want]
+    let expect = if op == "fcluster" { canon_labs(labs) } else { want }
+    if same_numbers(expect, got, tol) { .Same } else { .Different }
 }

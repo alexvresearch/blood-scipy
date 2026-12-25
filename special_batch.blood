@@ -1,0 +1,279 @@
+/// Further `scipy.special` functions with real scalar behaviour.
+namespace sci
+
+priv const EULER_GAMMA: f64 = 0.5772156649015329
+
+/// Exponential integral `E_1(x)` for `x > 0`.
+pub fn exp1(x: f64) -> f64 {
+    if x <= 0.0 { return std.f64.NAN }
+    if x < 1.0 {
+        let s = -EULER_GAMMA - x.ln()
+        let term = 1.0
+        for k in 1u64..80 {
+            term *= -x / k.to_f64()
+            s -= term / k.to_f64()
+            if term.abs() < 1e-18 { break }
+        }
+        return s
+    }
+    let tiny = 1e-30
+    let b = x + 1.0
+    let c = 1.0 / tiny
+    let d = 1.0 / b
+    let h = d
+    for i in 1u64..200 {
+        let an = -i.to_f64() * i.to_f64()
+        b += 2.0
+        d = 1.0 / (an * d + b)
+        c = b + an / c
+        let delta = c * d
+        h *= delta
+        if (delta - 1.0).abs() < 1e-15 { break }
+    }
+    h * (-x).exp()
+}
+
+/// Exponential integral `Ei(x)` for real `x != 0`.
+pub fn expi(x: f64) -> f64 {
+    if x == 0.0 { return -std.f64.INFINITY }
+    if x < 0.0 { return -exp1(-x) }
+    let s = EULER_GAMMA + x.ln()
+    let term = 1.0
+    for k in 1u64..120 {
+        term *= x / k.to_f64()
+        s += term / k.to_f64()
+        if term / k.to_f64() < 1e-18 * s.abs() { break }
+    }
+    s
+}
+
+/// Generalized exponential integral `E_n(x)` for integer `n >= 0` and `x > 0`.
+pub fn expn(n: u64, x: f64) -> f64 {
+    if x < 0.0 { return std.f64.NAN }
+    if n == 0 { return if x == 0.0 { std.f64.INFINITY } else { (-x).exp() / x } }
+    if n == 1 { return exp1(x) }
+    if x == 0.0 { return 1.0 / (n - 1).to_f64() }
+    let e1 = exp1(x)
+    let prev = e1
+    let cur = (-x).exp() - x * e1
+    if n == 2 { return cur }
+    for k in 3..n + 1 {
+        let next = ((-x).exp() - x * cur) / (k - 1).to_f64()
+        prev = cur
+        cur = next
+    }
+    cur
+}
+
+/// Sine integral `Si(x)`.
+pub fn si(x: f64) -> f64 {
+    if x == 0.0 { return 0.0 }
+    let ax = x.abs()
+    let ans = if ax < 20.0 {
+        let z = ax * ax
+        let term = ax
+        let s = ax
+        for k in 1u64..80 {
+            term *= -z / ((2 * k).to_f64() * (2 * k + 1).to_f64())
+            s += term / (2 * k + 1).to_f64()
+            if term.abs() < 1e-18 { break }
+        }
+        s
+    } else {
+        let f = 1.0 / ax
+        let g = 1.0 / (ax * ax)
+        0.5 * std.f64.PI - f * ax.cos() * (1.0 - 2.0 * g + 24.0 * g * g) - g * ax.sin() * (1.0 - 6.0 * g)
+    }
+    if x < 0.0 { -ans } else { ans }
+}
+
+/// Cosine integral `Ci(x)` for `x > 0`.
+pub fn ci(x: f64) -> f64 {
+    if x <= 0.0 { return std.f64.NAN }
+    if x < 20.0 {
+        let z = x * x
+        let term = 1.0
+        let s = EULER_GAMMA + x.ln()
+        for k in 1u64..80 {
+            term *= -z / ((2 * k - 1).to_f64() * (2 * k).to_f64())
+            s += term / (2 * k).to_f64()
+            if term.abs() < 1e-18 { break }
+        }
+        return s
+    }
+    let f = 1.0 / x
+    let g = 1.0 / (x * x)
+    f * x.sin() * (1.0 - 2.0 * g + 24.0 * g * g) - g * x.cos() * (1.0 - 6.0 * g)
+}
+
+pub fn sici(x: f64) -> (f64, f64) { (si(x), ci(x.abs())) }
+
+/// Fresnel integrals `(S(x), C(x))` by Simpson quadrature of the defining integrals.
+pub fn fresnel(x: f64) -> (f64, f64) {
+    if x == 0.0 { return (0.0, 0.0) }
+    let ax = x.abs()
+    let n: u64 = 800
+    let h = ax / n.to_f64()
+    let s = 0.0
+    let c = 1.0
+    for i in 1..n {
+        let t = i.to_f64() * h
+        let ang = 0.5 * std.f64.PI * t * t
+        let w = if i % 2 == 0 { 2.0 } else { 4.0 }
+        s += w * ang.sin()
+        c += w * ang.cos()
+    }
+    s += (0.5 * std.f64.PI * ax * ax).sin()
+    c += (0.5 * std.f64.PI * ax * ax).cos()
+    s = s * h / 3.0
+    c = c * h / 3.0
+    if x < 0.0 { (-s, -c) } else { (s, c) }
+}
+
+pub fn eval_legendre(n: u64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return x }
+    let p0 = 1.0
+    let p1 = x
+    for k in 2..n + 1 {
+        let kf = k.to_f64()
+        let p2 = ((2.0 * kf - 1.0) * x * p1 - (kf - 1.0) * p0) / kf
+        p0 = p1
+        p1 = p2
+    }
+    p1
+}
+
+pub fn eval_chebyt(n: u64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return x }
+    let t0 = 1.0
+    let t1 = x
+    for _ in 2..n + 1 {
+        let t2 = 2.0 * x * t1 - t0
+        t0 = t1
+        t1 = t2
+    }
+    t1
+}
+
+pub fn eval_chebyu(n: u64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return 2.0 * x }
+    let u0 = 1.0
+    let u1 = 2.0 * x
+    for _ in 2..n + 1 {
+        let u2 = 2.0 * x * u1 - u0
+        u0 = u1
+        u1 = u2
+    }
+    u1
+}
+
+pub fn eval_laguerre(n: u64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return 1.0 - x }
+    let l0 = 1.0
+    let l1 = 1.0 - x
+    for k in 2..n + 1 {
+        let kf = k.to_f64()
+        let l2 = ((2.0 * kf - 1.0 - x) * l1 - (kf - 1.0) * l0) / kf
+        l0 = l1
+        l1 = l2
+    }
+    l1
+}
+
+pub fn eval_hermite(n: u64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return 2.0 * x }
+    let h0 = 1.0
+    let h1 = 2.0 * x
+    for k in 2..n + 1 {
+        let h2 = 2.0 * x * h1 - 2.0 * (k - 1).to_f64() * h0
+        h0 = h1
+        h1 = h2
+    }
+    h1
+}
+
+pub fn eval_gegenbauer(n: u64, alpha: f64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return 2.0 * alpha * x }
+    let c0 = 1.0
+    let c1 = 2.0 * alpha * x
+    for k in 2..n + 1 {
+        let kf = k.to_f64()
+        let c2 = (2.0 * (kf + alpha - 1.0) * x * c1 - (kf + 2.0 * alpha - 2.0) * c0) / kf
+        c0 = c1
+        c1 = c2
+    }
+    c1
+}
+
+/// `k`-skip factorial.
+pub fn factorialk(n: u64, k: u64) -> f64 {
+    if k == 0 { return std.f64.NAN }
+    if n == 0 { return 1.0 }
+    let acc = 1.0
+    let m = n
+    while m > 0 {
+        acc *= m.to_f64()
+        if m <= k { break }
+        m -= k
+    }
+    acc
+}
+
+pub fn bernoulli(n: u64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return -0.5 }
+    if n % 2 == 1 { return 0.0 }
+    let table: [f64] = [0.16666666666666666, -0.033333333333275914, 0.02380952380952236, -0.03333333333333301, 0.07575757575757562, -0.253113553113553, 1.1666666666666672, -7.092156862745103, 54.971177944862155]
+    let idx = n / 2 - 1
+    if idx < table.len() { table[idx] } else { std.f64.NAN }
+}
+
+/// Airy functions `(Ai, Ai', Bi, Bi')` from power series on a moderate interval.
+pub fn airy(x: f64) -> (f64, f64, f64, f64) {
+    if x.abs() > 8.0 { return (std.f64.NAN, std.f64.NAN, std.f64.NAN, std.f64.NAN) }
+    let c1 = 0.3550280538878172
+    let c2 = 0.2588194037928068
+    let f = 1.0
+    let fp = 0.0
+    let g = x
+    let gp = 1.0
+    let tf = 1.0
+    let tg = x
+    for k in 1u64..80 {
+        tf *= x * x * x / ((3 * k - 1).to_f64() * (3 * k).to_f64())
+        f += tf
+        tg *= x * x * x / ((3 * k).to_f64() * (3 * k + 1).to_f64())
+        g += tg
+        let df = tf * (3 * k).to_f64() / x
+        let dg = tg * (3 * k + 1).to_f64() / x
+        if x != 0.0 { fp += df; gp += dg }
+        if tf.abs() + tg.abs() < 1e-18 { break }
+    }
+    if x == 0.0 { fp = 0.0; gp = 1.0 }
+    let ai = c1 * f - c2 * g
+    let aip = c1 * fp - c2 * gp
+    let bi = 3.0f64.sqrt() * (c1 * f + c2 * g)
+    let bip = 3.0f64.sqrt() * (c1 * fp + c2 * gp)
+    (ai, aip, bi, bip)
+}
+
+/// Incomplete elliptic integral of the first kind, amplitude `phi` in radians.
+pub fn ellipkinc(phi: f64, m: f64) -> f64 {
+    if m < 0.0 || m > 1.0 { return std.f64.NAN }
+    let n: u64 = 200
+    let h = phi / n.to_f64()
+    let acc = 1.0 / (1.0 - m * phi.sin() * phi.sin()).sqrt()
+    acc += 1.0
+    for i in 1..n {
+        let t = i.to_f64() * h
+        let w = if i % 2 == 0 { 2.0 } else { 4.0 }
+        acc += w / (1.0 - m * t.sin() * t.sin()).sqrt()
+    }
+    acc * h / 3.0
+}

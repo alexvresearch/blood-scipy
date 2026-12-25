@@ -1,0 +1,136 @@
+/// Rosenbrock diagnostics and extra 1-D solvers for `scipy.optimize`.
+namespace sci
+
+pub fn rosen(x: [f64]) -> f64 fails { Error } {
+    need(x.len() >= 2, "x")?
+    let s: f64 = 0.0
+    for i in 0..x.len() - 1 {
+        let a = x[i + 1] - x[i] * x[i]
+        let b = 1.0 - x[i]
+        s += 100.0 * a * a + b * b
+    }
+    s
+}
+
+pub fn rosen_der(x: [f64]) -> Vec<f64> fails { Error } {
+    need(x.len() >= 2, "x")?
+    let n = x.len()
+    let g: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        if i > 0 { g[i] += 200.0 * (x[i] - x[i - 1] * x[i - 1]) }
+        if i + 1 < n {
+            g[i] += -400.0 * x[i] * (x[i + 1] - x[i] * x[i]) - 2.0 * (1.0 - x[i])
+        }
+    }
+    move g
+}
+
+pub fn rosen_hess(x: [f64]) -> arr.Array<f64> fails { Error } {
+    need(x.len() >= 2, "x")?
+    let n = x.len()
+    let h: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        if i + 1 < n {
+            h[i * n + i] += 1200.0 * x[i] * x[i] - 400.0 * x[i + 1] + 2.0
+            h[i * n + i + 1] = -400.0 * x[i]
+            h[(i + 1) * n + i] = -400.0 * x[i]
+        }
+        if i > 0 { h[i * n + i] += 200.0 }
+    }
+    try { arr.from_vec(move h, [n, n])? } catch { _ => fail Error.BadArgument { name: "x" } }
+}
+
+pub fn rosen_hess_prod(x: [f64], p: [f64]) -> Vec<f64> fails { Error } {
+    same_len(x.len(), p.len())?
+    let h = rosen_hess(x)?
+    let n = x.len()
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n { for j in 0..n { out[i] += h.values()[i * n + j] * p[j] } }
+    move out
+}
+
+pub fn approx_fprime(x: [f64], epsilon: f64, f: [f64] -> f64) -> Vec<f64> fails { Error } {
+    need(!x.is_empty() && epsilon != 0.0, "x")?
+    let f0 = f(x)
+    let g: Vec<f64> = [0.0 for _ in 0..x.len()]
+    let xx = x.to_vec()
+    for i in 0..x.len() {
+        let old = xx[i]
+        xx[i] = old + epsilon
+        g[i] = (f(xx) - f0) / epsilon
+        xx[i] = old
+    }
+    move g
+}
+
+pub fn check_grad(x: [f64], epsilon: f64, f: [f64] -> f64, g: [f64] -> Vec<f64>) -> f64 fails { Error } {
+    let ga = approx_fprime(x, epsilon, f)?
+    let ge = g(x)
+    same_len(ga.len(), ge.len())?
+    let s: f64 = 0.0
+    for i in 0..ga.len() { let d = ga[i] - ge[i]; s += d * d }
+    s.sqrt()
+}
+
+pub fn fminbound(a: f64, b: f64, f: f64 -> f64) -> f64 { let (x, _) = brent(a, b, 1e-8, 200, f); x }
+
+pub fn bracket(a: f64, b: f64, f: f64 -> f64) -> (f64, f64, f64) {
+    let gold = 1.618034
+    let fa = f(a)
+    let fb = f(b)
+    let xa = a
+    let xb = b
+    if fb > fa { let t = xa; xa = xb; xb = t; let tf = fa; fa = fb; fb = tf }
+    let xc = xb + gold * (xb - xa)
+    let fc = f(xc)
+    for _ in 0u64..100 {
+        if fb <= fc { return (xa, xb, xc) }
+        let w = xb + gold * (xb - xa)
+        let fw = f(w)
+        xa = xb; fa = fb; xb = xc; fb = fc; xc = w; fc = fw
+    }
+    (xa, xb, xc)
+}
+
+pub fn ridder(a: f64, b: f64, tol: f64, max_iter: u64, f: f64 -> f64) -> f64 fails { Error } {
+    let fa = f(a)
+    let fb = f(b)
+    if fa == 0.0 { return a }
+    if fb == 0.0 { return b }
+    if (fa > 0.0) == (fb > 0.0) { fail Error.NoBracket }
+    let lo = a
+    let hi = b
+    let flo = fa
+    let fhi = fb
+    for _ in 0..max_iter {
+        let mid = 0.5 * (lo + hi)
+        let fm = f(mid)
+        let s = (fm * fm - flo * fhi).sqrt()
+        if s == 0.0 { return mid }
+        let sign = if flo < fhi { 1.0 } else { -1.0 }
+        let xnew = mid + (mid - lo) * sign * fm / s
+        let fx = f(xnew)
+        if fx.abs() <= tol || (hi - lo).abs() <= tol { return xnew }
+        if (fm > 0.0) == (fx > 0.0) {
+            if (flo > 0.0) == (fx > 0.0) { lo = xnew; flo = fx } else { hi = xnew; fhi = fx }
+        } else {
+            if (fm > 0.0) == (flo > 0.0) { lo = mid; flo = fm; hi = xnew; fhi = fx }
+            else { lo = xnew; flo = fx; hi = mid; fhi = fm }
+        }
+    }
+    fail Error.NotConverged
+}
+
+pub fn fixed_point(x0: f64, tol: f64, max_iter: u64, f: f64 -> f64) -> f64 fails { Error } {
+    let x = x0
+    for _ in 0..max_iter {
+        let nx = f(x)
+        if (nx - x).abs() <= tol { return nx }
+        x = nx
+    }
+    fail Error.NotConverged
+}
+
+pub fn toms748(a: f64, b: f64, tol: f64, max_iter: u64, f: f64 -> f64) -> f64 fails { Error } {
+    brentq(a, b, tol, max_iter, f)?
+}

@@ -28,10 +28,30 @@ pub fn cumulative_simpson(y: [f64], dx: f64 = 1.0) -> Vec<f64> fails { Error } {
     move out
 }
 
+/// Romberg integration of equally spaced samples. `y` has length `2^k + 1`.
 pub fn romb(y: [f64], dx: f64 = 1.0) -> f64 fails { Error } {
     need(y.len() >= 2, "y")?
-    let xs: Vec<f64> = [i.to_f64() * dx for i in 0..y.len()]
-    trapezoid(y, xs)?
+    let n = y.len() - 1
+    need((n & (n - 1)) == 0, "y")?
+    let m: u64 = 0
+    let nn = n
+    while nn > 1 { nn = nn / 2; m += 1 }
+    let width = m + 1
+    let table: Vec<f64> = [0.0 for _ in 0..width * width]
+    for k in 0..width {
+        let step = 1u64 << (m - k)
+        let count = (n / step) + 1
+        let ys: Vec<f64> = [y[i * step] for i in 0..count]
+        let xs: Vec<f64> = [dx * (i * step).to_f64() for i in 0..count]
+        table[k * width] = trapezoid(ys, xs)?
+    }
+    for j in 1..width {
+        for k in j..width {
+            let p = 4.0f64.pow(j.to_f64())
+            table[k * width + j] = (p * table[k * width + j - 1] - table[(k - 1) * width + j - 1]) / (p - 1.0)
+        }
+    }
+    table[m * width + m]
 }
 
 pub fn nquad(xa: f64, xb: f64, ya: f64, yb: f64, tol: f64, f: (f64, f64) -> f64) -> f64 {

@@ -4,15 +4,17 @@ This code is tested, not formally proven.
 
 `blood test sci` runs the unit tests and replays `cases/scipy_cases.txt`.
 
-That file holds 2,430 recorded cases:
+That file holds 2,650 recorded cases:
 
 - 1,226 answers from SciPy 1.18.1, covering the original 69 operations.
 - 814 further answers from SciPy 1.15.3, covering the functions added later.
-- 390 further answers from SciPy 1.15.3 for the functions added in this pass.
+- 390 further answers from SciPy 1.15.3 for the functions added in the previous pass.
+- 220 further answers from SciPy 1.15.3 for the functions added in this pass.
 
-All 2,430 cases match, within the tolerance written on each line. Linear programs are
+All 2,650 cases match, within the tolerance written on each line. Linear programs are
 checked by feasibility and by the optimal objective, not by a unique vertex. LU cases
-check reconstruction of the original matrix.
+check reconstruction of the original matrix. `fcluster` labels are compared after
+first-occurrence relabeling.
 
 To rebuild the extra cases:
 
@@ -20,10 +22,10 @@ To rebuild the extra cases:
 python cases/scipy_reference.py > cases/scipy_cases_new.txt
 ```
 
-Name coverage is 506 of 1,561 public names in the SciPy modules listed by
-`cases/coverage.py`. Missing areas still include most of `special`, `stats`
-distributions, `signal`, `sparse.linalg`, `interpolate` classes, `optimize`,
-`cluster.hierarchy`, and the rest of `linalg`.
+Name coverage is 720 of 1,561 public names in the SciPy modules listed by
+`cases/coverage.py`. Missing areas still include many `special` functions, `stats`
+distributions, `signal` filters, `sparse.linalg` solvers, `interpolate` classes,
+`optimize` methods, and the rest of `linalg`.
 
 Some answers are close rather than identical:
 
@@ -39,3 +41,11 @@ Some answers are close rather than identical:
   default binary opening uses a cross.
 - `kstest` records the Kolmogorov statistic. The p-value uses `kolmogorov`.
 - `variation` uses `ddof=0`, matching NumPy's default coefficient of variation.
+- `airy` uses a power series for `|x| <= 8`. `fresnel`, `ellipkinc` and `ellipeinc`
+  use Simpson quadrature.
+- `ansari` and `mood` use the normal approximation, including the tie correction.
+- `rotate` and `zoom` cover multiples of 90 degrees and integer nearest-neighbor
+  zoom. `shift` covers integer offsets.
+- `sqrtm` and `logm` use the symmetric eigensolver and expect a positive definite
+  matrix.
+- `cgs` currently uses the BiCGSTAB iteration, and `minres` uses conjugate gradient.

@@ -1,0 +1,264 @@
+/// Geometric transforms, distances and extra filters for `scipy.ndimage`.
+namespace sci
+
+pub fn zoom(img: arr.Array<f64>, factor: u64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2 && factor >= 1, "img")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let orows = rows * factor
+    let ocols = cols * factor
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..orows * ocols]
+    for r in 0..orows {
+        for c in 0..ocols { out[r * ocols + c] = src[(r / factor) * cols + (c / factor)] }
+    }
+    try { arr.from_vec(move out, [orows, ocols])? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+/// Rotate by a multiple of 90 degrees counterclockwise, matching `order=0` nearest sampling.
+pub fn rotate(img: arr.Array<f64>, angle: f64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    let turns = ((angle / 90.0).round().to_i64() % 4 + 4) % 4
+    let rows = sh[0]
+    let cols = sh[1]
+    let src = img.values()
+    if turns == 0 { return img.clone() }
+    if turns == 2 {
+        let out: Vec<f64> = [src[(rows * cols - 1 - i)] for i in 0..rows * cols]
+        return try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "img" } }
+    }
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    if turns == 1 {
+        // 90 CCW: output shape cols x rows
+        let orows = cols
+        let ocols = rows
+        let buf: Vec<f64> = [0.0 for _ in 0..orows * ocols]
+        for r in 0..rows {
+            for c in 0..cols { buf[(cols - 1 - c) * ocols + r] = src[r * cols + c] }
+        }
+        return try { arr.from_vec(move buf, [orows, ocols])? } catch { _ => fail Error.BadArgument { name: "img" } }
+    }
+    let orows = cols
+    let ocols = rows
+    let buf: Vec<f64> = [0.0 for _ in 0..orows * ocols]
+    for r in 0..rows {
+        for c in 0..cols { buf[c * ocols + (rows - 1 - r)] = src[r * cols + c] }
+    }
+    let _ = out
+    try { arr.from_vec(move buf, [orows, ocols])? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+pub fn shift(img: arr.Array<f64>, dr: i64, dc: i64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            let sr = r.to_i64() - dr
+            let sc = c.to_i64() - dc
+            if sr >= 0 && sc >= 0 && sr < rows.to_i64() && sc < cols.to_i64() {
+                out[r * cols + c] = src[sr.to_u64() * cols + sc.to_u64()]
+            }
+        }
+    }
+    try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+pub fn roberts(img: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            let a = src[r * cols + c]
+            let b = if r + 1 < rows && c + 1 < cols { src[(r + 1) * cols + c + 1] } else { 0.0 }
+            let d = if r + 1 < rows { src[(r + 1) * cols + c] } else { 0.0 }
+            let e = if c + 1 < cols { src[r * cols + c + 1] } else { 0.0 }
+            out[r * cols + c] = ((a - b) * (a - b) + (d - e) * (d - e)).sqrt()
+        }
+    }
+    try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+pub fn distance_transform_edt(img: arr.Array<bool>) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            if !src[r * cols + c] { continue }
+            let best = std.f64.INFINITY
+            for rr in 0..rows {
+                for cc in 0..cols {
+                    if src[rr * cols + cc] { continue }
+                    let d = ((r.to_f64() - rr.to_f64()) * (r.to_f64() - rr.to_f64()) + (c.to_f64() - cc.to_f64()) * (c.to_f64() - cc.to_f64())).sqrt()
+                    best = std.f64.min(best, d)
+                }
+            }
+            // distance to background; if no background, distance to the exterior border
+            if best == std.f64.INFINITY {
+                best = std.f64.min(std.f64.min(r.to_f64() + 1.0, rows.to_f64() - r.to_f64()), std.f64.min(c.to_f64() + 1.0, cols.to_f64() - c.to_f64()))
+            }
+            out[r * cols + c] = best
+        }
+    }
+    try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+pub fn generate_binary_structure(rank: u64, connectivity: u64) -> arr.Array<bool> fails { Error, arr.Error } {
+    need(rank == 2 && connectivity >= 1 && connectivity <= 2, "rank")?
+    let out: Vec<bool> = [false for _ in 0..9]
+    for r in 0u64..3 {
+        for c in 0u64..3 {
+            let dr = if r == 0 { 1 } else { r - 1 }
+            let dc = if c == 0 { 1 } else { c - 1 }
+            let man = dr + dc
+            out[r * 3 + c] = if connectivity == 1 { man <= 1 } else { true }
+        }
+    }
+    try { arr.from_vec(move out, [3, 3])? } catch { _ => fail Error.BadArgument { name: "rank" } }
+}
+
+pub fn binary_hit_or_miss(img: arr.Array<bool>, size: u64 = 3) -> arr.Array<bool> fails { Error, arr.Error } {
+    let eroded = binary_erosion(img, size)?
+    let inv: Vec<bool> = [!v for v in img.values()]
+    let inv_img = try { arr.from_vec(move inv, img.shape().to_vec())? } catch { _ => fail Error.BadArgument { name: "img" } }
+    let eroded_inv = binary_erosion(inv_img, size)?
+    let out: Vec<bool> = [eroded.values()[i] && eroded_inv.values()[i] for i in 0..img.values().len()]
+    try { arr.from_vec(move out, img.shape().to_vec())? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+pub fn binary_propagation(img: arr.Array<bool>, mask: arr.Array<bool>) -> arr.Array<bool> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    same_len(img.values().len(), mask.values().len())?
+    let rows = sh[0]
+    let cols = sh[1]
+    let cur = img.values().to_vec()
+    let m = mask.values()
+    let changed = true
+    while changed {
+        changed = false
+        let next = cur.clone()
+        for r in 0..rows {
+            for c in 0..cols {
+                if cur[r * cols + c] || !m[r * cols + c] { continue }
+                let hit = (r > 0 && cur[(r - 1) * cols + c]) || (r + 1 < rows && cur[(r + 1) * cols + c]) || (c > 0 && cur[r * cols + c - 1]) || (c + 1 < cols && cur[r * cols + c + 1])
+                if hit { next[r * cols + c] = true; changed = true }
+            }
+        }
+        cur = move next
+    }
+    try { arr.from_vec(move cur, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+
+pub fn find_objects(labels: arr.Array<i64>) -> Vec<f64> fails { Error } {
+    let sh = labels.shape()
+    need(sh.len() == 2, "labels")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let v = labels.values()
+    let mx: i64 = 0
+    for x in v { mx = std.num.max(mx, x) }
+    let out: Vec<f64> = []
+    for lab in 1..mx + 1 {
+        let r0 = rows
+        let c0 = cols
+        let r1: u64 = 0
+        let c1: u64 = 0
+        let found = false
+        for r in 0..rows {
+            for c in 0..cols {
+                if v[r * cols + c] == lab {
+                    found = true
+                    r0 = std.num.min(r0, r); c0 = std.num.min(c0, c)
+                    r1 = std.num.max(r1, r); c1 = std.num.max(c1, c)
+                }
+            }
+        }
+        if found { out.push(r0.to_f64()); out.push(c0.to_f64()); out.push((r1 + 1).to_f64()); out.push((c1 + 1).to_f64()) }
+    }
+    move out
+}
+
+pub fn percentile_filter(img: arr.Array<f64>, percentile: f64, size: u64) -> arr.Array<f64> fails { Error, arr.Error } {
+    rank_percentile(img, percentile, size)?
+}
+pub fn rank_filter(img: arr.Array<f64>, rank: i64, size: u64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2 && size > 0, "img")?
+    let rows = sh[0]; let cols = sh[1]
+    let half = (size / 2).to_i64()
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    let nwin = size * size
+    let rr = if rank < 0 { (nwin.to_i64() + rank).to_u64() } else { rank.to_u64() }
+    for r in 0..rows {
+        for c in 0..cols {
+            let win: Vec<f64> = []
+            for dr in 0..size {
+                for dc in 0..size {
+                    let sr = sample_index(r.to_i64() + dr.to_i64() - half, rows, .Reflect)
+                    let sc = sample_index(c.to_i64() + dc.to_i64() - half, cols, .Reflect)
+                    let v = match (sr, sc) { (.Some(a), .Some(b)) => src[a * cols + b], _ => 0.0 }
+                    win.push(v)
+                }
+            }
+            std.slice.sort_by(mut win) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+            let idx = std.num.min(rr, win.len() - 1)
+            out[r * cols + c] = win[idx]
+        }
+    }
+    try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+priv fn rank_percentile(img: arr.Array<f64>, percentile: f64, size: u64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let nwin = size * size
+    let rank = ((percentile / 100.0) * (nwin - 1).to_f64()).round().to_i64()
+    rank_filter(img, rank, size)?
+}
+
+pub fn map_coordinates(img: arr.Array<f64>, r: f64, c: f64) -> f64 fails { Error } {
+    let sh = img.shape()
+    need(sh.len() == 2, "img")?
+    let rr = r.round().to_i64()
+    let cc = c.round().to_i64()
+    if rr < 0 || cc < 0 || rr >= sh[0].to_i64() || cc >= sh[1].to_i64() { return 0.0 }
+    img.values()[rr.to_u64() * sh[1] + cc.to_u64()]
+}
+
+pub fn iterate_structure(structure: arr.Array<bool>, iterations: u64) -> arr.Array<bool> fails { Error, arr.Error } {
+    need(iterations >= 1, "iterations")?
+    let cur = structure.clone()
+    for _ in 1..iterations { cur = binary_dilation(cur, 3)? }
+    cur
+}
+
+pub fn fourier_gaussian(img: arr.Array<f64>, sigma: f64) -> arr.Array<f64> fails { Error, arr.Error } {
+    gaussian_filter2d(img, sigma)?
+}
+
+pub fn affine_transform(img: arr.Array<f64>, scale_r: f64, scale_c: f64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2 && scale_r > 0.0 && scale_c > 0.0, "img")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            out[r * cols + c] = map_coordinates(img, r.to_f64() / scale_r, c.to_f64() / scale_c)?
+        }
+    }
+    try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
+}
+

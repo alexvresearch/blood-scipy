@@ -1,0 +1,211 @@
+/// Further `scipy.cluster.hierarchy` linkage methods and tree helpers.
+namespace sci
+
+priv fn linkage_lw(obs: arr.Array<f64>, method: u64) -> arr.Array<f64> fails { Error } {
+    let sh = obs.shape()
+    need(sh.len() == 2 && sh[0] >= 2, "obs")?
+    let n = sh[0]
+    let dist = squareform(pdist_euclidean(obs)?, n)?
+    let point = dist.values()
+    let cd: Vec<f64> = [0.0 for _ in 0..(2 * n) * (2 * n)]
+    for i in 0..n { for j in 0..n { cd[i * 2 * n + j] = point[i * n + j] } }
+    let active: Vec<bool> = [true for _ in 0..2 * n]
+    let size: Vec<u64> = [1 for _ in 0..n]
+    for _ in n..2 * n { size.push(0) }
+    let out: Vec<f64> = []
+    for step in 0..n - 1 {
+        let best = std.f64.INFINITY
+        let ia: u64 = 0
+        let ib: u64 = 0
+        for i in 0..n + step {
+            if !active[i] { continue }
+            for j in i + 1..n + step {
+                if !active[j] { continue }
+                let dij = cd[i * 2 * n + j]
+                if dij < best { best = dij; ia = i; ib = j }
+            }
+        }
+        if ia > ib { let t = ia; ia = ib; ib = t }
+        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push((size[ia] + size[ib]).to_f64())
+        active[ia] = false; active[ib] = false
+        let nid = n + step
+        let ns = size[ia]
+        let nt = size[ib]
+        size[nid] = ns + nt
+        for k in 0..n + step {
+            if !active[k] { continue }
+            let dks = cd[k * 2 * n + ia]
+            let dkt = cd[k * 2 * n + ib]
+            let dst = best
+            let d = if method == 0 {
+                // weighted
+                0.5 * (dks + dkt)
+            } else if method == 1 {
+                // centroid
+                let num = ns.to_f64() * dks * dks + nt.to_f64() * dkt * dkt - ns.to_f64() * nt.to_f64() * dst * dst / (ns + nt).to_f64()
+                (num / (ns + nt).to_f64()).sqrt()
+            } else if method == 2 {
+                // median
+                (0.5 * dks * dks + 0.5 * dkt * dkt - 0.25 * dst * dst).sqrt()
+            } else {
+                // ward
+                let nk = size[k].to_f64()
+                let nsf = ns.to_f64()
+                let ntf = nt.to_f64()
+                (((nk + nsf) * dks * dks + (nk + ntf) * dkt * dkt - nk * dst * dst) / (nk + nsf + ntf)).sqrt()
+            }
+            cd[k * 2 * n + nid] = d
+            cd[nid * 2 * n + k] = d
+        }
+        active[nid] = true
+    }
+    try { arr.from_vec(move out, [n - 1, 4])? } catch { _ => fail Error.BadArgument { name: "obs" } }
+}
+
+pub fn weighted(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { linkage_lw(obs, 0)? }
+pub fn centroid(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { linkage_lw(obs, 1)? }
+pub fn median_linkage(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { linkage_lw(obs, 2)? }
+pub fn ward(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { linkage_lw(obs, 3)? }
+pub fn linkage_weighted(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { weighted(obs)? }
+pub fn linkage_ward(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { ward(obs)? }
+
+pub fn num_obs_linkage(z: arr.Array<f64>) -> u64 fails { Error } {
+    let sh = z.shape()
+    need(sh.len() == 2 && sh[1] == 4, "z")?
+    sh[0] + 1
+}
+
+pub fn is_valid_linkage(z: arr.Array<f64>) -> bool {
+    let sh = z.shape()
+    if sh.len() != 2 || sh[1] != 4 || sh[0] == 0 { return false }
+    let n = sh[0] + 1
+    let v = z.values()
+    for i in 0..sh[0] {
+        let a = v[i * 4]
+        let b = v[i * 4 + 1]
+        if a < 0.0 || b < 0.0 || a >= (n + i).to_f64() || b >= (n + i).to_f64() || a == b { return false }
+        if v[i * 4 + 2] < 0.0 || v[i * 4 + 3] < 2.0 { return false }
+    }
+    true
+}
+
+pub fn is_monotonic(z: arr.Array<f64>) -> bool fails { Error } {
+    need(is_valid_linkage(z), "z")?
+    let v = z.values()
+    let n = z.shape()[0]
+    for i in 1..n { if v[i * 4 + 2] + 1e-15 < v[(i - 1) * 4 + 2] { return false } }
+    true
+}
+
+pub fn maxdists(z: arr.Array<f64>) -> Vec<f64> fails { Error } {
+    need(is_valid_linkage(z), "z")?
+    let n = z.shape()[0] + 1
+    let v = z.values()
+    let md: Vec<f64> = [0.0 for _ in 0..2 * n]
+    let out: Vec<f64> = [0.0 for _ in 0..n - 1]
+    for i in 0..n - 1 {
+        let a = v[i * 4].to_u64()
+        let b = v[i * 4 + 1].to_u64()
+        let d = v[i * 4 + 2]
+        md[n + i] = std.f64.max(d, std.f64.max(md[a], md[b]))
+        out[i] = md[n + i]
+    }
+    move out
+}
+
+pub fn leaves_list(z: arr.Array<f64>) -> Vec<u64> fails { Error } {
+    need(is_valid_linkage(z), "z")?
+    let n = z.shape()[0] + 1
+    let v = z.values()
+    let out: Vec<u64> = []
+    walk_leaves(v, n, 2 * n - 2, mut out)
+    move out
+}
+priv fn walk_leaves(v: [f64], n: u64, node: u64, mut out: Vec<u64>) {
+    if node < n { out.push(node); return }
+    let row = node - n
+    walk_leaves(v, n, v[row * 4].to_u64(), mut out)
+    walk_leaves(v, n, v[row * 4 + 1].to_u64(), mut out)
+}
+
+pub fn to_mlab_linkage(z: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let sh = z.shape().to_vec()
+    let v = z.values().to_vec()
+    for i in 0..sh[0] { v[i * 4] += 1.0; v[i * 4 + 1] += 1.0 }
+    try { arr.from_vec(move v, sh)? } catch { _ => fail Error.BadArgument { name: "z" } }
+}
+pub fn from_mlab_linkage(z: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let sh = z.shape().to_vec()
+    let v = z.values().to_vec()
+    for i in 0..sh[0] { v[i * 4] -= 1.0; v[i * 4 + 1] -= 1.0 }
+    try { arr.from_vec(move v, sh)? } catch { _ => fail Error.BadArgument { name: "z" } }
+}
+
+pub fn cophenet(z: arr.Array<f64>, y: [f64]) -> (f64, Vec<f64>) fails { Error } {
+    need(is_valid_linkage(z), "z")?
+    let n = z.shape()[0] + 1
+    let v = z.values()
+    let coph: Vec<f64> = [0.0 for _ in 0..n * n]
+    let members: Vec<Vec<u64>> = [[i] for i in 0..n]
+    for step in 0..n - 1 {
+        let a = v[step * 4].to_u64()
+        let b = v[step * 4 + 1].to_u64()
+        let d = v[step * 4 + 2]
+        for i in members[a] { for j in members[b] { coph[i * n + j] = d; coph[j * n + i] = d } }
+        let merged = members[a].clone()
+        for p in members[b] { merged.push(p) }
+        members.push(move merged)
+    }
+    let condensed: Vec<f64> = []
+    for i in 0..n { for j in i + 1..n { condensed.push(coph[i * n + j]) } }
+    same_len(y.len(), condensed.len())?
+    let (r, _) = pearsonr(y, condensed)?
+    (r, move condensed)
+}
+
+pub fn cophenet_corr(z: arr.Array<f64>, obs: arr.Array<f64>) -> f64 fails { Error } {
+    let d = pdist_euclidean(obs)?
+    let (_, condensed) = cophenet(z, d)?
+    same_len(d.len(), condensed.len())?
+    let (r, _) = pearsonr(d, condensed)?
+    r
+}
+
+pub fn fclusterdata(obs: arr.Array<f64>, maxclust: u64) -> Vec<u64> fails { Error } {
+    fcluster(linkage_single(obs)?, maxclust)?
+}
+
+pub fn maxinconsts(z: arr.Array<f64>) -> Vec<f64> fails { Error } {
+    let inc = inconsistent(z)?
+    let n = z.shape()[0]
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    // placeholder filled below
+    let v = inc.values()
+    for i in 0..n { out[i] = v[i * 4 + 3] }
+    move out
+}
+
+/// Inconsistency statistic with depth 2: mean, std, count, inconsistency of merge heights.
+pub fn inconsistent(z: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    need(is_valid_linkage(z), "z")?
+    let n = z.shape()[0]
+    let v = z.values()
+    let out: Vec<f64> = [0.0 for _ in 0..n * 4]
+    for i in 0..n {
+        let heights: Vec<f64> = [v[i * 4 + 2]]
+        let a = v[i * 4].to_u64()
+        let b = v[i * 4 + 1].to_u64()
+        let nobs = n + 1
+        if a >= nobs { heights.push(v[(a - nobs) * 4 + 2]) }
+        if b >= nobs { heights.push(v[(b - nobs) * 4 + 2]) }
+        let m = mean_f(heights)
+        let s: f64 = 0.0
+        for h in heights { s += (h - m) * (h - m) }
+        let sd = if heights.len() > 1 { (s / (heights.len() - 1).to_f64()).sqrt() } else { 0.0 }
+        out[i * 4] = m
+        out[i * 4 + 1] = sd
+        out[i * 4 + 2] = heights.len().to_f64()
+        out[i * 4 + 3] = if sd == 0.0 { 0.0 } else { (v[i * 4 + 2] - m) / sd }
+    }
+    try { arr.from_vec(move out, [n, 4])? } catch { _ => fail Error.BadArgument { name: "z" } }
+}

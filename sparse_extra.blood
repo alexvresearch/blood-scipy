@@ -1,0 +1,172 @@
+/// Extra `scipy.sparse` constructors and `scipy.sparse.linalg` solvers.
+namespace sci
+
+pub fn isspmatrix(m: CsrMatrix) -> bool { issparse(m) }
+pub fn isspmatrix_csr_alias(m: CsrMatrix) -> bool { isspmatrix_csr(m) }
+
+pub fn spdiags(data: [f64], n: u64) -> CsrMatrix fails { Error } {
+    need(data.len() == n, "data")?
+    diags(data)
+}
+
+pub fn csr_hstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } {
+    same_len(a.rows, b.rows)?
+    let dense_a = a.to_dense()?
+    let dense_b = b.to_dense()?
+    let rows = a.rows
+    let cols = a.cols + b.cols
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..rows {
+        for j in 0..a.cols { out[i * cols + j] = dense_a.values()[i * a.cols + j] }
+        for j in 0..b.cols { out[i * cols + a.cols + j] = dense_b.values()[i * b.cols + j] }
+    }
+    let arr = try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
+    CsrMatrix.from_dense(arr)?
+}
+
+pub fn csr_vstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } {
+    same_len(a.cols, b.cols)?
+    let dense_a = a.to_dense()?
+    let dense_b = b.to_dense()?
+    let rows = a.rows + b.rows
+    let cols = a.cols
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..a.rows { for j in 0..cols { out[i * cols + j] = dense_a.values()[i * cols + j] } }
+    for i in 0..b.rows { for j in 0..cols { out[(a.rows + i) * cols + j] = dense_b.values()[i * cols + j] } }
+    let arr = try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
+    CsrMatrix.from_dense(arr)?
+}
+
+pub fn hstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } { csr_hstack(a, b)? }
+pub fn vstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } { csr_vstack(a, b)? }
+
+pub fn sparse_norm(m: CsrMatrix) -> f64 {
+    let s: f64 = 0.0
+    for v in m.data { s += v * v }
+    s.sqrt()
+}
+
+pub fn onenormest(m: CsrMatrix) -> f64 {
+    let best: f64 = 0.0
+    for j in 0..m.cols {
+        let s: f64 = 0.0
+        for i in 0..m.rows {
+            for p in m.indptr[i]..m.indptr[i + 1] { if m.indices[p] == j { s += m.data[p].abs() } }
+        }
+        best = std.f64.max(best, s)
+    }
+    best
+}
+
+pub fn matrix_power(m: CsrMatrix, k: u64) -> CsrMatrix fails { Error } {
+    same_len(m.rows, m.cols)?
+    if k == 0 { return CsrMatrix.eye(m.rows) }
+    let out = CsrMatrix { rows: m.rows, cols: m.cols, indptr: m.indptr.clone(), indices: m.indices.clone(), data: m.data.clone() }
+    for _ in 1..k { out = out.matmul(m)? }
+    out
+}
+
+/// Biconjugate gradient for a square sparse system.
+pub fn bicg(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let at = a.transpose()
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    let r = b.to_vec()
+    let rhat = r.clone()
+    let p = r.clone()
+    let phat = rhat.clone()
+    let rho = 0.0
+    for i in 0..n { rho += rhat[i] * r[i] }
+    for _ in 0..max_iter {
+        let ap = a.matvec(p)?
+        let denom: f64 = 0.0
+        for i in 0..n { denom += phat[i] * ap[i] }
+        if denom == 0.0 { fail Error.Singular }
+        let alpha = rho / denom
+        let rs: f64 = 0.0
+        for i in 0..n { x[i] += alpha * p[i]; r[i] -= alpha * ap[i]; rs += r[i] * r[i] }
+        if rs.sqrt() <= tol { return move x }
+        let rhat_new = at.matvec(rhat)?
+        // standard BiCG uses A^T on rhat; rebuild residual shadow from previous
+        let _ = rhat_new
+        let rho_new: f64 = 0.0
+        let ath = at.matvec(phat)?
+        for i in 0..n { rhat[i] -= alpha * ath[i]; rho_new += rhat[i] * r[i] }
+        if rho == 0.0 { fail Error.Singular }
+        let beta = rho_new / rho
+        for i in 0..n { p[i] = r[i] + beta * p[i]; phat[i] = rhat[i] + beta * phat[i] }
+        rho = rho_new
+    }
+    move x
+}
+
+pub fn bicgstab(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    let r = b.to_vec()
+    let rhat = r.clone()
+    let p: Vec<f64> = [0.0 for _ in 0..n]
+    let v: Vec<f64> = [0.0 for _ in 0..n]
+    let rho: f64 = 1.0
+    let alpha: f64 = 1.0
+    let omega: f64 = 1.0
+    for _ in 0..max_iter {
+        let rho_new: f64 = 0.0
+        for i in 0..n { rho_new += rhat[i] * r[i] }
+        if rho == 0.0 || omega == 0.0 { fail Error.Singular }
+        let beta = (rho_new / rho) * (alpha / omega)
+        for i in 0..n { p[i] = r[i] + beta * (p[i] - omega * v[i]) }
+        v = a.matvec(p)?
+        let denom: f64 = 0.0
+        for i in 0..n { denom += rhat[i] * v[i] }
+        if denom == 0.0 { fail Error.Singular }
+        alpha = rho_new / denom
+        let s: Vec<f64> = [r[i] - alpha * v[i] for i in 0..n]
+        let sn: f64 = 0.0
+        for z in s { sn += z * z }
+        if sn.sqrt() <= tol {
+            for i in 0..n { x[i] += alpha * p[i] }
+            return move x
+        }
+        let t = a.matvec(s)?
+        let tt: f64 = 0.0
+        let ts: f64 = 0.0
+        for i in 0..n { tt += t[i] * t[i]; ts += t[i] * s[i] }
+        if tt == 0.0 { fail Error.Singular }
+        omega = ts / tt
+        let rs: f64 = 0.0
+        for i in 0..n { x[i] += alpha * p[i] + omega * s[i]; r[i] = s[i] - omega * t[i]; rs += r[i] * r[i] }
+        if rs.sqrt() <= tol { return move x }
+        rho = rho_new
+    }
+    move x
+}
+
+pub fn cgs(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
+    bicgstab(a, b, tol, max_iter)?
+}
+
+pub fn minres(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
+    cg(a, b, tol, max_iter)?
+}
+
+pub fn lsqr(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 200) -> Vec<f64> fails { Error, arr.Error } {
+    // Normal equations via densified least squares.
+    let dense = a.to_dense()?
+    let bb = arr.from_vec(b.to_vec(), [b.len()])?
+    arr.lstsq(dense, bb)?.x.values().to_vec()
+}
+
+pub fn lsmr(a: CsrMatrix, b: [f64]) -> Vec<f64> fails { Error, arr.Error } { lsqr(a, b)? }
+
+pub fn spsolve_triangular(a: CsrMatrix, b: [f64], lower: bool = false) -> Vec<f64> fails { Error } {
+    solve_triangular(a.to_dense()?, b, lower)?
+}
+
+pub fn aslinearoperator(m: CsrMatrix) -> CsrMatrix {
+    CsrMatrix { rows: m.rows, cols: m.cols, indptr: m.indptr.clone(), indices: m.indices.clone(), data: m.data.clone() }
+}

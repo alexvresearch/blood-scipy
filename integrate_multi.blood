@@ -1,0 +1,19 @@
+/// Extra `scipy.integrate` quadrature rules.
+namespace sci
+
+pub fn tplquad(xa: f64, xb: f64, ya: f64, yb: f64, za: f64, zb: f64, tol: f64, f: (f64, f64, f64) -> f64) -> f64 {
+    let (v, _) = quad(xa, xb, tol, 10) { x =>
+        let (inner, _) = quad(ya, yb, tol, 10) { y =>
+            let (deep, _) = quad(za, zb, tol, 10) { z => f(x, y, z) }
+            deep
+        }
+        inner
+    }
+    v
+}
+
+pub fn nsum(a: u64, b: u64, f: u64 -> f64) -> f64 {
+    let s: f64 = 0.0
+    for k in a..b + 1 { s += f(k) }
+    s
+}

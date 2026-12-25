@@ -1,0 +1,189 @@
+/// Extra `scipy.spatial` and `scipy.spatial.distance` helpers.
+namespace sci
+
+pub fn minkowski_distance_p(u: [f64], v: [f64], p: f64) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    need(p > 0.0, "p")?
+    let s: f64 = 0.0
+    for i in 0..u.len() { s += (u[i] - v[i]).abs().pow(p) }
+    s
+}
+
+pub fn geometric_slerp(a: [f64], b: [f64], t: f64) -> Vec<f64> fails { Error } {
+    same_len(a.len(), b.len())?
+    let na = 0.0
+    let nb = 0.0
+    let ip = 0.0
+    for i in 0..a.len() { na += a[i] * a[i]; nb += b[i] * b[i]; ip += a[i] * b[i] }
+    need(na > 0.0 && nb > 0.0, "a")?
+    let c = std.f64.min(1.0, std.f64.max(-1.0, ip / (na.sqrt() * nb.sqrt())))
+    let omega = c.acos()
+    if omega.abs() < 1e-14 { return a.to_vec() }
+    let s = omega.sin()
+    let w1 = ((1.0 - t) * omega).sin() / s
+    let w2 = (t * omega).sin() / s
+    [w1 * a[i] / na.sqrt() + w2 * b[i] / nb.sqrt() for i in 0..a.len()]
+}
+
+pub fn directed_hausdorff(u: arr.Array<f64>, v: arr.Array<f64>) -> f64 fails { Error } {
+    let su = u.shape()
+    let sv = v.shape()
+    need(su.len() == 2 && sv.len() == 2 && su[1] == sv[1], "u")?
+    let best: f64 = 0.0
+    for i in 0..su[0] {
+        let nearest = std.f64.INFINITY
+        for j in 0..sv[0] {
+            let s: f64 = 0.0
+            for c in 0..su[1] {
+                let d = u.values()[i * su[1] + c] - v.values()[j * sv[1] + c]
+                s += d * d
+            }
+            nearest = std.f64.min(nearest, s.sqrt())
+        }
+        best = std.f64.max(best, nearest)
+    }
+    best
+}
+
+pub fn jensenshannon(p: [f64], q: [f64]) -> f64 fails { Error } {
+    same_len(p.len(), q.len())?
+    let m: Vec<f64> = [0.5 * (p[i] + q[i]) for i in 0..p.len()]
+    (0.5 * js_kl(p, m)? + 0.5 * js_kl(q, m)?).sqrt()
+}
+priv fn js_kl(p: [f64], q: [f64]) -> f64 fails { Error } {
+    let s: f64 = 0.0
+    for i in 0..p.len() {
+        if p[i] > 0.0 { need(q[i] > 0.0, "q")?; s += p[i] * (p[i] / q[i]).ln() }
+    }
+    s
+}
+
+pub fn yule(u: [f64], v: [f64]) -> f64 fails { Error } {
+    let (ntf, nft, ntt, nff) = bool_counts(u, v)?
+    let _ = nff
+    let denom = ntt * nff + ntf * nft
+    if denom == 0.0 { 0.0 } else { 2.0 * ntf * nft / denom }
+}
+pub fn rogerstanimoto(u: [f64], v: [f64]) -> f64 fails { Error } {
+    let (ntf, nft, ntt, nff) = bool_counts(u, v)?
+    let r = ntf + nft
+    let s = ntt + nff
+    if r + s == 0.0 { 0.0 } else { 2.0 * r / (s + 2.0 * r) }
+}
+pub fn russellrao(u: [f64], v: [f64]) -> f64 fails { Error } {
+    let (_, _, ntt, _) = bool_counts(u, v)?
+    if u.is_empty() { 0.0 } else { (u.len().to_f64() - ntt) / u.len().to_f64() }
+}
+pub fn sokalmichener(u: [f64], v: [f64]) -> f64 fails { Error } {
+    let (ntf, nft, ntt, nff) = bool_counts(u, v)?
+    let r = ntf + nft
+    let s = ntt + nff
+    if r + s == 0.0 { 0.0 } else { 2.0 * r / (s + 2.0 * r) }
+}
+pub fn sokalsneath(u: [f64], v: [f64]) -> f64 fails { Error } {
+    let (ntf, nft, ntt, _) = bool_counts(u, v)?
+    let r = ntf + nft
+    if ntt + 2.0 * r == 0.0 { 0.0 } else { 2.0 * r / (ntt + 2.0 * r) }
+}
+pub fn kulczynski1(u: [f64], v: [f64]) -> f64 fails { Error } {
+    let (ntf, nft, ntt, _) = bool_counts(u, v)?
+    let r = ntf + nft
+    if r == 0.0 { std.f64.INFINITY } else { ntt / r }
+}
+priv fn bool_counts(u: [f64], v: [f64]) -> (f64, f64, f64, f64) fails { Error } {
+    same_len(u.len(), v.len())?
+    let ntf: f64 = 0.0
+    let nft: f64 = 0.0
+    let ntt: f64 = 0.0
+    let nff: f64 = 0.0
+    for i in 0..u.len() {
+        let a = u[i] != 0.0
+        let b = v[i] != 0.0
+        if a && b { ntt += 1.0 } else if a && !b { ntf += 1.0 } else if !a && b { nft += 1.0 } else { nff += 1.0 }
+    }
+    (ntf, nft, ntt, nff)
+}
+
+pub fn num_obs_y(y: [f64]) -> u64 {
+    // condensed length n(n-1)/2 => n
+    let n: f64 = 1.0
+    // solve n(n-1)/2 = len
+    let d = 1.0 + 8.0 * y.len().to_f64()
+    ((1.0 + d.sqrt()) / 2.0).round().to_u64()
+}
+pub fn num_obs_dm(d: arr.Array<f64>) -> u64 fails { Error } {
+    let sh = d.shape()
+    need(sh.len() == 2 && sh[0] == sh[1], "d")?
+    sh[0]
+}
+pub fn is_valid_y(y: [f64]) -> bool {
+    let n = num_obs_y(y)
+    n * (n - 1) / 2 == y.len() && [v for v in y if v < 0.0].is_empty()
+}
+pub fn is_valid_dm(d: arr.Array<f64>) -> bool {
+    let sh = d.shape()
+    if sh.len() != 2 || sh[0] != sh[1] { return false }
+    let v = d.values()
+    let n = sh[0]
+    for i in 0..n {
+        if v[i * n + i] != 0.0 { return false }
+        for j in 0..n { if (v[i * n + j] - v[j * n + i]).abs() > 1e-12 || v[i * n + j] < 0.0 { return false } }
+    }
+    true
+}
+
+pub fn mahalanobis(u: [f64], v: [f64], vi: arr.Array<f64>) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    let sh = vi.shape()
+    need(sh.len() == 2 && sh[0] == u.len() && sh[1] == u.len(), "vi")?
+    let delta: Vec<f64> = [u[i] - v[i] for i in 0..u.len()]
+    let tmp: Vec<f64> = [0.0 for _ in 0..u.len()]
+    for i in 0..u.len() { for j in 0..u.len() { tmp[i] += vi.values()[i * u.len() + j] * delta[j] } }
+    let s: f64 = 0.0
+    for i in 0..u.len() { s += delta[i] * tmp[i] }
+    s.sqrt()
+}
+
+pub fn procrustes(a: arr.Array<f64>, b: arr.Array<f64>) -> f64 fails { Error, arr.Error } {
+    let sa = a.shape()
+    let sb = b.shape()
+    need(sa.len() == 2 && sb == sa, "a")?
+    // disparity after centering and scaling to unit Frobenius norm, rotation via SVD of A^T B
+    let ca = center_scale(a)?
+    let cb = center_scale(b)?
+    let (m, n) = (sa[0], sa[1])
+    let ata: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        for j in 0..n {
+            let s: f64 = 0.0
+            for k in 0..m { s += ca[k * n + i] * cb[k * n + j] }
+            ata[i * n + j] = s
+        }
+    }
+    let mat = arr.from_vec(move ata, [n, n])?
+    let svd = arr.svd(mat)?
+    let k = std.num.min(n, svd.s.values().len())
+    let trace: f64 = 0.0
+    for i in 0..k { trace += svd.s.values()[i] }
+    let disp = 1.0 - trace * trace
+    std.f64.max(disp, 0.0)
+}
+priv fn center_scale(a: arr.Array<f64>) -> Vec<f64> fails { Error } {
+    let sh = a.shape()
+    let m = sh[0]
+    let n = sh[1]
+    let v = a.values()
+    let out = v.to_vec()
+    for c in 0..n {
+        let mu: f64 = 0.0
+        for r in 0..m { mu += out[r * n + c] }
+        mu /= m.to_f64()
+        for r in 0..m { out[r * n + c] -= mu }
+    }
+    let ss: f64 = 0.0
+    for x in out { ss += x * x }
+    let nrm = ss.sqrt()
+    need(nrm > 0.0, "a")?
+    for i in 0..out.len() { out[i] /= nrm }
+    move out
+}

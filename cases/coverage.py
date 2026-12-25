@@ -177,6 +177,18 @@ ALIAS = {
     "psi": "digamma",
     "linkage": "linkage_single",
     "hamming": "hamming",
+    "sici": "sici",
+    "fresnel": "fresnel",
+    "airy": "airy",
+    "gibrat": "gibrat_cdf",
+    "levy": "levy_cdf",
+    "gumbel_l": "gumbel_l_cdf",
+    "halfcauchy": "halfcauchy_cdf",
+    "powerlaw": "powerlaw_cdf",
+    "arcsine": "arcsine_cdf",
+    "hilbert": "hilbertmatrix",
+    "median": "median_linkage",
+    "boxcox": "boxcox",
 }
 
 

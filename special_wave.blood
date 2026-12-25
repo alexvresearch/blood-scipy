@@ -1,0 +1,188 @@
+/// Further `scipy.special` integrals, orthogonal polynomials and distribution CDFs.
+namespace sci
+
+priv fn asinh_f(x: f64) -> f64 { (x + (x * x + 1.0).sqrt()).ln() }
+
+/// Hyperbolic sine integral `Shi(x)`.
+pub fn shi(x: f64) -> f64 {
+    if x == 0.0 { return 0.0 }
+    let ax = x.abs()
+    let term = ax
+    let s = ax
+    let z = ax * ax
+    for k in 1u64..80 {
+        term *= z / ((2 * k).to_f64() * (2 * k + 1).to_f64())
+        s += term / (2 * k + 1).to_f64()
+        if term.abs() < 1e-18 * (1.0 + s.abs()) { break }
+    }
+    if x < 0.0 { -s } else { s }
+}
+
+/// Hyperbolic cosine integral `Chi(x)` for `x > 0`.
+pub fn chi(x: f64) -> f64 {
+    if x <= 0.0 { return std.f64.NAN }
+    let z = x * x
+    let term = 1.0
+    let s = EULER_GAMMA + x.ln()
+    for k in 1u64..80 {
+        term *= z / ((2 * k - 1).to_f64() * (2 * k).to_f64())
+        s += term / (2 * k).to_f64()
+        if term.abs() < 1e-18 * (1.0 + s.abs()) { break }
+    }
+    s
+}
+
+pub fn shichi(x: f64) -> (f64, f64) { (shi(x), chi(x.abs())) }
+
+/// Dilogarithm / Spence function `Li_2(1 - x)` for `x >= 0`.
+pub fn spence(x: f64) -> f64 {
+    if x < 0.0 { return std.f64.NAN }
+    if x == 0.0 { return std.f64.PI * std.f64.PI / 6.0 }
+    if x == 1.0 { return 0.0 }
+    dilog(1.0 - x)
+}
+
+priv fn dilog(z: f64) -> f64 {
+    if z == 1.0 { return std.f64.PI * std.f64.PI / 6.0 }
+    if z == 0.0 { return 0.0 }
+    if z.abs() <= 0.5 { return dilog_series(z) }
+    if z > 0.5 && z < 1.0 { return std.f64.PI * std.f64.PI / 6.0 - z.ln() * (1.0 - z).ln() - dilog(1.0 - z) }
+    if z > 1.0 { return std.f64.PI * std.f64.PI / 3.0 - 0.5 * z.ln() * z.ln() - dilog(1.0 / z) }
+    -dilog(z / (z - 1.0)) - 0.5 * (1.0 - z).ln() * (1.0 - z).ln()
+}
+
+priv fn dilog_series(z: f64) -> f64 {
+    let term = z
+    let s = z
+    for k in 2u64..200 {
+        term *= z
+        s += term / (k * k).to_f64()
+        if term.abs() < 1e-18 { break }
+    }
+    s
+}
+
+/// Incomplete elliptic integral of the second kind.
+pub fn ellipeinc(phi: f64, m: f64) -> f64 {
+    if m < 0.0 || m > 1.0 { return std.f64.NAN }
+    let n: u64 = 400
+    let h = phi / n.to_f64()
+    let acc = 1.0 + (1.0 - m * phi.sin() * phi.sin()).sqrt()
+    for i in 1..n {
+        let t = i.to_f64() * h
+        let w = if i % 2 == 0 { 2.0 } else { 4.0 }
+        acc += w * (1.0 - m * t.sin() * t.sin()).sqrt()
+    }
+    acc * h / 3.0
+}
+
+pub fn eval_chebys(n: u64, x: f64) -> f64 { eval_chebyu(n, 0.5 * x) }
+pub fn eval_chebyc(n: u64, x: f64) -> f64 {
+    if n == 0 { 2.0 } else { 2.0 * eval_chebyt(n, 0.5 * x) }
+}
+
+pub fn eval_hermitenorm(n: u64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return x }
+    let h0 = 1.0
+    let h1 = x
+    for k in 2..n + 1 {
+        let h2 = x * h1 - (k - 1).to_f64() * h0
+        h0 = h1
+        h1 = h2
+    }
+    h1
+}
+
+pub fn eval_genlaguerre(n: u64, alpha: f64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    if n == 1 { return 1.0 + alpha - x }
+    let l0 = 1.0
+    let l1 = 1.0 + alpha - x
+    for k in 2..n + 1 {
+        let kf = k.to_f64()
+        let l2 = ((2.0 * kf - 1.0 + alpha - x) * l1 - (kf - 1.0 + alpha) * l0) / kf
+        l0 = l1
+        l1 = l2
+    }
+    l1
+}
+
+pub fn eval_jacobi(n: u64, alpha: f64, beta: f64, x: f64) -> f64 {
+    if n == 0 { return 1.0 }
+    let p0 = 1.0
+    let p1 = 0.5 * (alpha - beta + (alpha + beta + 2.0) * x)
+    if n == 1 { return p1 }
+    for k in 2..n + 1 {
+        let kf = k.to_f64()
+        let a = 2.0 * kf * (kf + alpha + beta) * (2.0 * kf + alpha + beta - 2.0)
+        let b = (2.0 * kf + alpha + beta - 1.0) * ((2.0 * kf + alpha + beta) * (2.0 * kf + alpha + beta - 2.0) * x + alpha * alpha - beta * beta)
+        let c = 2.0 * (kf + alpha - 1.0) * (kf + beta - 1.0) * (2.0 * kf + alpha + beta)
+        let p2 = (b * p1 - c * p0) / a
+        p0 = p1
+        p1 = p2
+    }
+    p1
+}
+
+pub fn eval_sh_legendre(n: u64, x: f64) -> f64 { eval_legendre(n, 2.0 * x - 1.0) }
+pub fn eval_sh_chebyt(n: u64, x: f64) -> f64 { eval_chebyt(n, 2.0 * x - 1.0) }
+pub fn eval_sh_chebyu(n: u64, x: f64) -> f64 { eval_chebyu(n, 2.0 * x - 1.0) }
+pub fn eval_sh_jacobi(n: u64, p: f64, q: f64, x: f64) -> f64 {
+    eval_jacobi(n, p - q, q - 1.0, 2.0 * x - 1.0)
+}
+
+/// Euler number `E_n`. Odd indices are zero; even values use a short table.
+pub fn euler(n: u64) -> f64 {
+    if n % 2 == 1 { return 0.0 }
+    let table: [f64] = [1.0, -1.0, 5.0, -61.0, 1385.0, -50521.0, 2702765.0, -199360981.0]
+    let idx = n / 2
+    if idx < table.len() { table[idx] } else { std.f64.NAN }
+}
+
+pub fn bdtr(k: u64, n: u64, p: f64) -> f64 { binom_cdf(k, n, p) }
+pub fn bdtrc(k: u64, n: u64, p: f64) -> f64 { 1.0 - binom_cdf(k, n, p) }
+pub fn bdtri(k: u64, n: u64, y: f64) -> f64 {
+    let lo = 0.0
+    let hi = 1.0
+    for _ in 0u64..80 {
+        let mid = 0.5 * (lo + hi)
+        if bdtr(k, n, mid) > y { lo = mid } else { hi = mid }
+    }
+    0.5 * (lo + hi)
+}
+
+pub fn chdtr(df: f64, x: f64) -> f64 { chi2_cdf(x, df) }
+pub fn chdtrc(df: f64, x: f64) -> f64 { chi2_sf(x, df) }
+pub fn chdtri(df: f64, y: f64) -> f64 { chi2_ppf(y, df) }
+
+pub fn fdtr(dfn: f64, dfd: f64, x: f64) -> f64 { f_cdf(x, dfn, dfd) }
+pub fn fdtrc(dfn: f64, dfd: f64, x: f64) -> f64 { 1.0 - f_cdf(x, dfn, dfd) }
+pub fn fdtri(dfn: f64, dfd: f64, y: f64) -> f64 {
+    let lo = 0.0
+    let hi = 1.0
+    for _ in 0u64..60 { if f_cdf(hi, dfn, dfd) >= 1.0 - y { break }; hi *= 2.0 }
+    for _ in 0u64..80 {
+        let mid = 0.5 * (lo + hi)
+        if f_cdf(mid, dfn, dfd) < 1.0 - y { lo = mid } else { hi = mid }
+    }
+    0.5 * (lo + hi)
+}
+
+/// Gamma CDF with rate `a` and shape `b`.
+pub fn gdtr(a: f64, b: f64, x: f64) -> f64 { if x <= 0.0 { 0.0 } else { gammainc(b, a * x) } }
+pub fn gdtrc(a: f64, b: f64, x: f64) -> f64 { if x <= 0.0 { 1.0 } else { gammaincc(b, a * x) } }
+
+pub fn pdtr(k: u64, m: f64) -> f64 { poisson_cdf(k, m) }
+pub fn pdtrc(k: u64, m: f64) -> f64 { 1.0 - poisson_cdf(k, m) }
+pub fn pdtri(k: u64, y: f64) -> f64 {
+    let lo = 0.0
+    let hi = 1.0
+    for _ in 0u64..60 { if pdtr(k, hi) <= y { break }; hi *= 2.0 }
+    for _ in 0u64..80 {
+        let mid = 0.5 * (lo + hi)
+        if pdtr(k, mid) > y { lo = mid } else { hi = mid }
+    }
+    0.5 * (lo + hi)
+}
+

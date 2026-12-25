@@ -1,0 +1,95 @@
+/// Further `scipy.signal` helpers.
+namespace sci
+
+pub fn kaiser_beta(a: f64) -> f64 {
+    if a > 50.0 { 0.1102 * (a - 8.7) }
+    else if a > 21.0 { 0.5842 * (a - 21.0).pow(0.4) + 0.07886 * (a - 21.0) }
+    else { 0.0 }
+}
+
+pub fn kaiser_atten(numtaps: u64, width: f64) -> f64 {
+    2.285 * (numtaps - 1).to_f64() * std.f64.PI * width + 7.95
+}
+
+
+/// Frequency response of an FIR/IIR filter at `worN` equally spaced frequencies on `[0, pi]`.
+pub fn freqz(b: [f64], a: [f64], wor_n: u64 = 512) -> (Vec<f64>, Vec<f64>, Vec<f64>) fails { Error } {
+    need(!b.is_empty() && !a.is_empty() && wor_n > 0, "b")?
+    let w: Vec<f64> = [std.f64.PI * i.to_f64() / wor_n.to_f64() for i in 0..wor_n]
+    let hre: Vec<f64> = [0.0 for _ in 0..wor_n]
+    let him: Vec<f64> = [0.0 for _ in 0..wor_n]
+    for i in 0..wor_n {
+        let br = 0.0
+        let bi = 0.0
+        for k in 0..b.len() {
+            let ang = -w[i] * k.to_f64()
+            br += b[k] * ang.cos()
+            bi += b[k] * ang.sin()
+        }
+        let ar = 0.0
+        let ai = 0.0
+        for k in 0..a.len() {
+            let ang = -w[i] * k.to_f64()
+            ar += a[k] * ang.cos()
+            ai += a[k] * ang.sin()
+        }
+        let den = ar * ar + ai * ai
+        need(den > 0.0, "a")?
+        hre[i] = (br * ar + bi * ai) / den
+        him[i] = (bi * ar - br * ai) / den
+    }
+    (move w, move hre, move him)
+}
+
+pub fn peak_prominences(x: [f64], peaks: [u64]) -> Vec<f64> fails { Error } {
+    let out: Vec<f64> = []
+    for p in peaks {
+        need(p < x.len(), "peaks")?
+        let left = x[p]
+        let i = p
+        while i > 0 {
+            i -= 1
+            if x[i] > x[p] { break }
+            if x[i] < left { left = x[i] }
+        }
+        let right = x[p]
+        for j in p + 1..x.len() {
+            if x[j] > x[p] { break }
+            if x[j] < right { right = x[j] }
+        }
+        let base = std.f64.max(left, right)
+        out.push(x[p] - base)
+    }
+    move out
+}
+
+/// 2-D convolution with zero padding, `mode='full'`.
+pub fn convolve2d(img: [f64], rows: u64, cols: u64, ker: [f64], krows: u64, kcols: u64) -> Vec<f64> fails { Error } {
+    need(img.len() == rows * cols && ker.len() == krows * kcols && rows > 0 && cols > 0 && krows > 0 && kcols > 0, "img")?
+    let orows = rows + krows - 1
+    let ocols = cols + kcols - 1
+    let out: Vec<f64> = [0.0 for _ in 0..orows * ocols]
+    for i in 0..rows {
+        for j in 0..cols {
+            let v = img[i * cols + j]
+            for ki in 0..krows {
+                for kj in 0..kcols { out[(i + ki) * ocols + (j + kj)] += v * ker[ki * kcols + kj] }
+            }
+        }
+    }
+    move out
+}
+
+/// Integer upfirdn with zero insertion and FIR filtering.
+pub fn upfirdn(h: [f64], x: [f64], up: u64 = 1, down: u64 = 1) -> Vec<f64> fails { Error } {
+    need(!h.is_empty() && up >= 1 && down >= 1, "h")?
+    need(!x.is_empty(), "x")?
+    let n_full = (x.len() - 1) * up + h.len()
+    let upsampled: Vec<f64> = [0.0 for _ in 0..x.len() * up]
+    for i in 0..x.len() { upsampled[i * up] = x[i] }
+    let filtered = convolve(upsampled, h, .Full)?
+    let out: Vec<f64> = []
+    let i: u64 = 0
+    while i < n_full && i < filtered.len() { out.push(filtered[i]); i += down }
+    move out
+}

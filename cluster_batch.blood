@@ -1,0 +1,80 @@
+/// Further hierarchical clustering helpers.
+namespace sci
+
+pub fn linkage_average(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let sh = obs.shape()
+    need(sh.len() == 2 && sh[0] >= 2, "obs")?
+    let n = sh[0]
+    let dist = squareform(pdist_euclidean(obs)?, n)?
+    let point = dist.values()
+    let members: Vec<Vec<u64>> = [[i] for i in 0..n]
+    let active: Vec<bool> = [true for _ in 0..2 * n]
+    let size: Vec<u64> = [1 for _ in 0..n]
+    for _ in n..2 * n { size.push(0) }
+    let out: Vec<f64> = []
+    for step in 0..n - 1 {
+        let best = std.f64.INFINITY
+        let ia: u64 = 0
+        let ib: u64 = 0
+        for i in 0..n + step {
+            if !active[i] { continue }
+            for j in i + 1..n + step {
+                if !active[j] { continue }
+                let dij = average_pair(point, n, members[i], members[j])
+                if dij < best { best = dij; ia = i; ib = j }
+            }
+        }
+        if ia > ib { let t = ia; ia = ib; ib = t }
+        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push((size[ia] + size[ib]).to_f64())
+        active[ia] = false; active[ib] = false
+        let nid = n + step
+        let merged = members[ia].clone()
+        for p in members[ib] { merged.push(p) }
+        members.push(move merged)
+        active[nid] = true
+        size[nid] = size[ia] + size[ib]
+    }
+    try { arr.from_vec(move out, [n - 1, 4])? } catch { _ => fail Error.BadArgument { name: "obs" } }
+}
+
+priv fn average_pair(point: [f64], n: u64, a: [u64], b: [u64]) -> f64 {
+    let s: f64 = 0.0
+    for i in a { for j in b { s += point[i * n + j] } }
+    s / (a.len() * b.len()).to_f64()
+}
+
+pub fn average(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { linkage_average(obs)? }
+
+/// Cut a linkage matrix into `maxclust` clusters by merging until that many remain.
+pub fn fcluster(z: arr.Array<f64>, maxclust: u64) -> Vec<u64> fails { Error } {
+    let sh = z.shape()
+    need(sh.len() == 2 && sh[1] == 4 && maxclust >= 1, "z")?
+    let n = sh[0] + 1
+    need(maxclust <= n, "maxclust")?
+    let parent: Vec<u64> = [i for i in 0..2 * n]
+    let v = z.values()
+    let merges = n - maxclust
+    for step in 0..merges {
+        let a = v[step * 4].to_u64()
+        let b = v[step * 4 + 1].to_u64()
+        let nid = n + step
+        parent[a] = nid
+        parent[b] = nid
+        parent[nid] = nid
+    }
+    let labels: Vec<u64> = [0 for _ in 0..n]
+    let next: u64 = 1
+    for i in 0..n {
+        let r = i
+        while parent[r] != r { r = parent[r] }
+        let lab = 0
+        for j in 0..i {
+            let q = j
+            while parent[q] != q { q = parent[q] }
+            if q == r { lab = labels[j]; break }
+        }
+        if lab == 0 { lab = next; next += 1 }
+        labels[i] = lab
+    }
+    move labels
+}
