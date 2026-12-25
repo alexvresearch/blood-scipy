@@ -1,0 +1,40 @@
+/// Additional `scipy.interpolate` helpers.
+namespace sci
+
+pub fn pchip_interpolate(xs: [f64], ys: [f64], q: [f64]) -> Vec<f64> fails { Error } {
+    let p = Pchip.fit(xs, ys)?
+    [p.eval(v) for v in q]
+}
+
+pub fn krogh_interpolate(xs: [f64], ys: [f64], q: [f64]) -> Vec<f64> fails { Error } {
+    same_len(xs.len(), ys.len())?
+    need(xs.len() >= 1, "xs")?
+    let n = xs.len()
+    let coef = ys.to_vec()
+    for j in 1..n {
+        let i = n
+        while i > j {
+            i -= 1
+            coef[i] = (coef[i] - coef[i - 1]) / (xs[i] - xs[i - j])
+        }
+    }
+    let out: Vec<f64> = [0.0 for _ in 0..q.len()]
+    for t in 0..q.len() {
+        let acc = coef[n - 1]
+        let i = n - 1
+        while i > 0 {
+            i -= 1
+            acc = acc * (q[t] - xs[i]) + coef[i]
+        }
+        out[t] = acc
+    }
+    move out
+}
+
+pub fn lagrange(xs: [f64], ys: [f64], q: [f64]) -> Vec<f64> fails { Error } {
+    [barycentric_interpolate(xs, ys, v)? for v in q]
+}
+
+pub fn barycentric_interpolator(xs: [f64], ys: [f64], q: f64) -> f64 fails { Error } {
+    barycentric_interpolate(xs, ys, q)?
+}

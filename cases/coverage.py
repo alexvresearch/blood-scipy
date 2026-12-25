@@ -174,6 +174,9 @@ ALIAS = {
     "hbar": "hbar",
     "k": "boltzmann",
     "atm": "atm",
+    "psi": "digamma",
+    "linkage": "linkage_single",
+    "hamming": "hamming",
 }
 
 

@@ -1,0 +1,236 @@
+/// Additional dense `scipy.linalg` constructors and factorizations.
+namespace sci
+
+priv fn mat_shape(a: arr.Array<f64>) -> (u64, u64) fails { Error } {
+    let sh = a.shape()
+    need(sh.len() == 2, "a")?
+    (sh[0], sh[1])
+}
+
+pub fn kron(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error } {
+    arr.kron(a, b)?
+}
+
+pub fn toeplitz(c: [f64], r: [f64]) -> arr.Array<f64> fails { Error } {
+    need(!c.is_empty() && !r.is_empty(), "c")?
+    let rows = c.len()
+    let cols = r.len()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..rows {
+        for j in 0..cols {
+            out[i * cols + j] = if j >= i { r[j - i] } else { c[i - j] }
+        }
+    }
+    try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}
+pub fn hankel(c: [f64], r: [f64]) -> arr.Array<f64> fails { Error } {
+    need(!c.is_empty() && !r.is_empty(), "c")?
+    let rows = c.len()
+    let cols = r.len()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..rows {
+        for j in 0..cols {
+            let k = i + j
+            out[i * cols + j] = if k < rows { c[k] } else { r[k - rows + 1] }
+        }
+    }
+    try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}
+pub fn circulant(c: [f64]) -> arr.Array<f64> fails { Error } {
+    need(!c.is_empty(), "c")?
+    let n = c.len()
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n { for j in 0..n { out[i * n + j] = c[(i + n - j) % n] } }
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}
+pub fn companion(a: [f64]) -> arr.Array<f64> fails { Error } {
+    need(a.len() >= 2 && a[0] != 0.0, "a")?
+    let n = a.len() - 1
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for j in 0..n { out[j] = -a[j + 1] / a[0] }
+    for i in 1..n { out[i * n + i - 1] = 1.0 }
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}
+
+pub fn hadamard(n: u64) -> arr.Array<f64> fails { Error } {
+    need(n > 0 && (n & (n - 1)) == 0, "n")?
+    let out: Vec<f64> = [1.0]
+    let m: u64 = 1
+    while m < n {
+        let next: Vec<f64> = [0.0 for _ in 0..4 * m * m]
+        for i in 0..m {
+            for j in 0..m {
+                let v = out[i * m + j]
+                next[i * 2 * m + j] = v
+                next[i * 2 * m + j + m] = v
+                next[(i + m) * 2 * m + j] = v
+                next[(i + m) * 2 * m + j + m] = -v
+            }
+        }
+        out = move next
+        m *= 2
+    }
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "n" } }
+}
+pub fn pascal(n: u64) -> arr.Array<f64> fails { Error } {
+    need(n > 0, "n")?
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        out[i * n] = 1.0
+        out[i] = 1.0
+    }
+    for i in 1..n { for j in 1..n { out[i * n + j] = out[(i - 1) * n + j] + out[i * n + j - 1] } }
+    try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "n" } }
+}
+pub fn dft(n: u64) -> (Vec<f64>, Vec<f64>) {
+    let re: Vec<f64> = [0.0 for _ in 0..n * n]
+    let im: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        for j in 0..n {
+            let ang = -2.0 * std.f64.PI * (i * j).to_f64() / n.to_f64()
+            re[i * n + j] = ang.cos()
+            im[i * n + j] = ang.sin()
+        }
+    }
+    (move re, move im)
+}
+
+pub fn linalg_norm(a: arr.Array<f64>, ord: f64 = 0.0) -> f64 fails { Error } {
+    let (rows, cols) = mat_shape(a)?
+    let v = a.values()
+    if ord == 1.0 {
+        let best: f64 = 0.0
+        for j in 0..cols {
+            let s: f64 = 0.0
+            for i in 0..rows { s += v[i * cols + j].abs() }
+            best = std.f64.max(best, s)
+        }
+        return best
+    }
+    if ord == std.f64.INFINITY {
+        let best: f64 = 0.0
+        for i in 0..rows {
+            let s: f64 = 0.0
+            for j in 0..cols { s += v[i * cols + j].abs() }
+            best = std.f64.max(best, s)
+        }
+        return best
+    }
+    let s: f64 = 0.0
+    for x in v { s += x * x }
+    s.sqrt()
+}
+/// Frobenius / 1 / inf matrix norm. `ord = 0` selects the Frobenius norm.
+pub fn norm(a: arr.Array<f64>) -> f64 fails { Error } { linalg_norm(a, 0.0)? }
+
+pub fn issymmetric(a: arr.Array<f64>, tol: f64 = 1e-12) -> bool fails { Error } {
+    let (rows, cols) = mat_shape(a)?
+    if rows != cols { return false }
+    let v = a.values()
+    for i in 0..rows { for j in 0..i { if (v[i * cols + j] - v[j * cols + i]).abs() > tol { return false } } }
+    true
+}
+pub fn ishermitian(a: arr.Array<f64>, tol: f64 = 1e-12) -> bool fails { Error } { issymmetric(a, tol)? }
+pub fn bandwidth(a: arr.Array<f64>) -> (u64, u64) fails { Error } {
+    let (rows, cols) = mat_shape(a)?
+    let v = a.values()
+    let lower: u64 = 0
+    let upper: u64 = 0
+    for i in 0..rows {
+        for j in 0..cols {
+            if v[i * cols + j] != 0.0 {
+                if i > j { lower = std.num.max(lower, i - j) }
+                if j > i { upper = std.num.max(upper, j - i) }
+            }
+        }
+    }
+    (lower, upper)
+}
+
+pub struct LuFact { pub p: Vec<u64>, pub l: arr.Array<f64>, pub u: arr.Array<f64> }
+pub fn lu(a: arr.Array<f64>) -> LuFact fails { Error } {
+    let (n, m) = mat_shape(a)?
+    need(n == m && n > 0, "a")?
+    let u = a.values().to_vec()
+    let l: Vec<f64> = [if i / n == i % n { 1.0 } else { 0.0 } for i in 0..n * n]
+    let p: Vec<u64> = [i for i in 0..n]
+    for k in 0..n {
+        let piv = k
+        for i in k + 1..n { if u[i * n + k].abs() > u[piv * n + k].abs() { piv = i } }
+        if piv != k {
+            for j in 0..n { let t = u[k * n + j]; u[k * n + j] = u[piv * n + j]; u[piv * n + j] = t }
+            for j in 0..k { let t = l[k * n + j]; l[k * n + j] = l[piv * n + j]; l[piv * n + j] = t }
+            let t = p[k]; p[k] = p[piv]; p[piv] = t
+        }
+        if u[k * n + k] == 0.0 { fail Error.Singular }
+        for i in k + 1..n {
+            let f = u[i * n + k] / u[k * n + k]
+            l[i * n + k] = f
+            u[i * n + k] = 0.0
+            for j in k + 1..n { u[i * n + j] -= f * u[k * n + j] }
+        }
+    }
+    try {
+        LuFact {
+            p: move p,
+            l: arr.from_vec(move l, [n, n])?,
+            u: arr.from_vec(move u, [n, n])?,
+        }
+    } catch { _ => fail Error.BadArgument { name: "lu" } }
+}
+
+pub fn null_space(a: arr.Array<f64>, tol: f64 = 1e-12) -> arr.Array<f64> fails { Error, arr.Error } {
+    let svd = arr.svd(a)?
+    let s = svd.s.values()
+    let vt = svd.vt.values()
+    let sh = svd.vt.shape()
+    let rows = sh[0]
+    let cols = sh[1]
+    let keep: Vec<u64> = [i for i in 0..s.len() if s[i] <= tol]
+    // also treat missing trailing singular values as null for wide matrices
+    let nnull = if cols > s.len() { cols - s.len() + keep.len() } else { keep.len() }
+    need(nnull > 0, "a")?
+    let out: Vec<f64> = [0.0 for _ in 0..cols * nnull]
+    let col: u64 = 0
+    for i in 0..s.len() {
+        if s[i] <= tol {
+            for r in 0..cols { out[r * nnull + col] = vt[i * cols + r] }
+            col += 1
+        }
+    }
+    for i in s.len()..cols {
+        for r in 0..cols { out[r * nnull + col] = if r == i { 1.0 } else { 0.0 } }
+        col += 1
+    }
+    arr.from_vec(move out, [cols, nnull])?
+}
+pub fn orth(a: arr.Array<f64>, tol: f64 = 1e-12) -> arr.Array<f64> fails { Error, arr.Error } {
+    let svd = arr.svd(a)?
+    let s = svd.s.values()
+    let u = svd.u.values()
+    let sh = svd.u.shape()
+    let rows = sh[0]
+    let cols_u = sh[1]
+    let rank = [v for v in s if v > tol].len()
+    need(rank > 0, "a")?
+    let out: Vec<f64> = [0.0 for _ in 0..rows * rank]
+    let c: u64 = 0
+    for i in 0..s.len() {
+        if s[i] > tol {
+            for r in 0..rows { out[r * rank + c] = u[r * cols_u + i] }
+            c += 1
+        }
+    }
+    arr.from_vec(move out, [rows, rank])?
+}
+
+pub fn block_diag(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let (ar, ac) = mat_shape(a)?
+    let (br, bc) = mat_shape(b)?
+    let rows = ar + br
+    let cols = ac + bc
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..ar { for j in 0..ac { out[i * cols + j] = a.values()[i * ac + j] } }
+    for i in 0..br { for j in 0..bc { out[(i + ar) * cols + ac + j] = b.values()[i * bc + j] } }
+    try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}

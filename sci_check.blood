@@ -238,6 +238,144 @@ fn check_case(line: str) -> Verdict fails { std.Malformed, Error } {
         }
         "speed_of_light" => [speed_of_light],
         "pi" => [pi],
+        "N_A" => [N_A],
+        "R" => [R],
+        "convert_temperature" => [convert_temperature(a[0], "C", "F")?],
+        "lambda2nu" => [lambda2nu(a[0])],
+        "cbrt" => [cbrt(a[0])],
+        "exp2" => [exp2(a[0])],
+        "exp10" => [exp10(a[0])],
+        "boxcox" => [boxcox(a[0], a[1])],
+        "boxcox1p" => [boxcox1p(a[0], a[1])],
+        "inv_boxcox" => [inv_boxcox(a[0], a[1])],
+        "erfcx" => [erfcx(a[0])],
+        "erfi" => [erfi(a[0])],
+        "softplus" => [softplus(a[0])],
+        "log_expit" => [log_expit(a[0])],
+        "entr" => [entr(a[0])],
+        "rel_entr" => [rel_entr(a[0], a[1])],
+        "kl_div" => [kl_div(a[0], a[1])],
+        "exprel" => [exprel(a[0])],
+        "powm1" => [powm1(a[0], a[1])],
+        "huber" => [huber(a[0], a[1])],
+        "i0e" => [i0e(a[0])],
+        "i1e" => [i1e(a[0])],
+        "k0e" => [k0e(a[0])],
+        "k1e" => [k1e(a[0])],
+        "betaincc" => [betaincc(a[0], a[1], a[2])],
+        "gammainccinv" => [gammainccinv(a[0], a[1])],
+        "zetac" => [zetac(a[0])],
+        "jn" => [jn(a[0].to_i64(), a[1])],
+        "yn" => [yn(a[0].to_i64(), a[1])],
+        "spherical_jn" => [spherical_jn(a[0].to_i64(), a[1])],
+        "spherical_yn" => [spherical_yn(a[0].to_i64(), a[1])],
+        "sindg" => [sindg(a[0])],
+        "cosdg" => [cosdg(a[0])],
+        "diric" => [diric(a[0], real(p[0])?.to_u64())],
+        "kolmogorov" => [kolmogorov(a[0])],
+        "loggamma" => [loggamma(a[0])],
+        "rankdata" => rankdata(a),
+        "median_abs_deviation" => [median_abs_deviation(a)?],
+        "wasserstein_distance" => [wasserstein_distance(a, arrs[1])?],
+        "variation" => [variation(a)?],
+        "scoreatpercentile" => [scoreatpercentile(a, real(p[0])?)?],
+        "percentileofscore" => [percentileofscore(a, real(p[0])?)?],
+        "mode" => { let (m, c) = mode(a)?; [m, c.to_f64()] }
+        "circmean" => [circmean(a)?],
+        "tmean" => [tmean(a, real(p[0])?, real(p[1])?)?],
+        "uniform_cdf" => [uniform_cdf(a[0])],
+        "weibull_min_cdf" => [weibull_min_cdf(a[0], a[1])],
+        "lognorm_cdf" => [lognorm_cdf(a[0], a[1])],
+        "rayleigh_cdf" => [rayleigh_cdf(a[0])],
+        "maxwell_cdf" => [maxwell_cdf(a[0])],
+        "halfnorm_cdf" => [halfnorm_cdf(a[0])],
+        "gumbel_r_cdf" => [gumbel_r_cdf(a[0])],
+        "pareto_cdf" => [pareto_cdf(a[0], a[1])],
+        "kstest" => { let (d, _) = kstest(a)?; [d] }
+        "boxcar" => boxcar(real(p[0])?.to_u64()),
+        "triang" => triang(real(p[0])?.to_u64()),
+        "tukey" => tukey(real(p[0])?.to_u64()),
+        "nuttall" => nuttall(real(p[0])?.to_u64()),
+        "blackmanharris" => blackmanharris(real(p[0])?.to_u64()),
+        "flattop" => flattop(real(p[0])?.to_u64()),
+        "bohman" => bohman(real(p[0])?.to_u64()),
+        "barthann" => barthann(real(p[0])?.to_u64()),
+        "parzen" => parzen(real(p[0])?.to_u64()),
+        "chirp" => chirp(a, real(p[0])?, real(p[1])?, real(p[2])?)?,
+        "sawtooth" => sawtooth(a),
+        "square" => square(a),
+        "unit_impulse" => unit_impulse(real(p[0])?.to_u64(), real(p[1])?.to_u64()),
+        "medfilt" => medfilt(a, real(p[0])?.to_u64())?,
+        "firwin" => firwin(real(p[0])?.to_u64(), real(p[1])?)?,
+        "resample" => resample(a, real(p[0])?.to_u64())?,
+        "dct" => dct(a),
+        "idct" => idct(a),
+        "fft2" => {
+            let (re, im) = fft2(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?
+            let out: Vec<f64> = []
+            for i in 0..re.len() { out.push(re[i]); out.push(im[i]) }
+            move out
+        }
+        "toeplitz" => try { toeplitz(a, arrs[1])?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "toeplitz" } }
+        "hankel" => try { hankel(a, arrs[1])?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "hankel" } }
+        "circulant" => try { circulant(a)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "circulant" } }
+        "companion" => try { companion(a)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "companion" } }
+        "hadamard" => try { hadamard(real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "hadamard" } }
+        "pascal" => try { pascal(real(p[0])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "pascal" } }
+        "kron" => {
+            let n = real(p[0])?.to_u64(); let m = real(p[1])?.to_u64()
+            try { kron(grid(a, n, n)?, grid(arrs[1], m, m)?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "kron" } }
+        }
+        "norm" => {
+            let n = real(p[0])?.to_u64()
+            [linalg_norm(grid(a, n, n)?, real(p[1])?)?]
+        }
+        "lu" => {
+            let n = real(p[0])?.to_u64()
+            let f = lu(grid(a, n, n)?)?
+            let rec: Vec<f64> = [0.0 for _ in 0..n * n]
+            for i in 0..n {
+                for j in 0..n {
+                    let s: f64 = 0.0
+                    for k in 0..n { s += f.l.values()[i * n + k] * f.u.values()[k * n + j] }
+                    rec[f.p[i] * n + j] = s
+                }
+            }
+            move rec
+        }
+        "center_of_mass" => {
+            let (r, c) = center_of_mass(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?
+            [r, c]
+        }
+        "grey_erosion" => {
+            try { grey_erosion(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "grey_dilation" => {
+            try { grey_dilation(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "prewitt" => {
+            try { prewitt(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, 1)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "binary_opening" => {
+            let img = try { arr.from_vec<bool>([v != 0.0 for v in a], [real(p[0])?.to_u64(), real(p[1])?.to_u64()])? } catch { _ => fail Error.BadArgument { name: "img" } }
+            let opened = try { binary_opening(img)? } catch { _ => fail Error.BadArgument { name: "img" } }
+            [if v { 1.0 } else { 0.0 } for v in opened.values()]
+        }
+        "krogh_interpolate" => krogh_interpolate(a, arrs[1], arrs[2])?,
+        "pchip_interpolate" => pchip_interpolate(a, arrs[1], arrs[2])?,
+        "lagrange" => lagrange(a, arrs[1], arrs[2])?,
+        "cumulative_simpson" => cumulative_simpson(a, real(p[0])?)?,
+        "newton_cotes" => newton_cotes(real(p[0])?.to_u64())?,
+        "jaccard" => [jaccard(a, arrs[1])?],
+        "dice" => [dice(a, arrs[1])?],
+        "seuclidean" => [seuclidean(a, arrs[1], arrs[2])?],
+        "cosine" => [cosine(a, arrs[1])?],
+        "whiten" => try { whiten(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        "identity_diag" => {
+            let m = identity(real(p[0])?.to_u64())
+            m.to_dense()?.values().to_vec()
+        }
+        "diags" => diags(a).to_dense()?.values().to_vec(),
         _ => return .Unknown,
     }
     if same_numbers(want, got, tol) { .Same } else { .Different }

@@ -1,0 +1,164 @@
+/// Additional `scipy.ndimage` morphology, reductions and filters.
+namespace sci
+
+pub fn binary_opening(img: arr.Array<bool>, size: u64 = 3) -> arr.Array<bool> fails { Error, arr.Error } {
+    binary_dilation(binary_erosion(img, size)?, size)?
+}
+pub fn binary_closing(img: arr.Array<bool>, size: u64 = 3) -> arr.Array<bool> fails { Error, arr.Error } {
+    binary_erosion(binary_dilation(img, size)?, size)?
+}
+pub fn grey_erosion(img: arr.Array<f64>, size: u64 = 3) -> arr.Array<f64> fails { Error, arr.Error } {
+    minimum_filter2d(img, size, .Nearest)?
+}
+pub fn grey_dilation(img: arr.Array<f64>, size: u64 = 3) -> arr.Array<f64> fails { Error, arr.Error } {
+    maximum_filter2d(img, size, .Nearest)?
+}
+pub fn grey_opening(img: arr.Array<f64>, size: u64 = 3) -> arr.Array<f64> fails { Error, arr.Error } {
+    grey_dilation(grey_erosion(img, size)?, size)?
+}
+pub fn grey_closing(img: arr.Array<f64>, size: u64 = 3) -> arr.Array<f64> fails { Error, arr.Error } {
+    grey_erosion(grey_dilation(img, size)?, size)?
+}
+
+pub fn center_of_mass(img: arr.Array<f64>) -> (f64, f64) fails { Error } {
+    let sh = img.shape()
+    need(sh.len() == 2, "img")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let v = img.values()
+    let mass: f64 = 0.0
+    let sr: f64 = 0.0
+    let sc: f64 = 0.0
+    for r in 0..rows {
+        for c in 0..cols {
+            let x = v[r * cols + c]
+            mass += x
+            sr += x * r.to_f64()
+            sc += x * c.to_f64()
+        }
+    }
+    need(mass != 0.0, "img")?
+    (sr / mass, sc / mass)
+}
+pub fn extrema(img: arr.Array<f64>) -> (f64, f64, u64, u64, u64, u64) fails { Error } {
+    let sh = img.shape()
+    need(sh.len() == 2 && sh[0] * sh[1] > 0, "img")?
+    let cols = sh[1]
+    let v = img.values()
+    let lo = v[0]
+    let hi = v[0]
+    let ilo: u64 = 0
+    let ihi: u64 = 0
+    for i in 1..v.len() {
+        if v[i] < lo { lo = v[i]; ilo = i }
+        if v[i] > hi { hi = v[i]; ihi = i }
+    }
+    (lo, hi, ilo / cols, ilo % cols, ihi / cols, ihi % cols)
+}
+pub fn ndimage_sum(img: arr.Array<f64>) -> f64 {
+    let s: f64 = 0.0
+    for v in img.values() { s += v }
+    s
+}
+pub fn sum(img: arr.Array<f64>) -> f64 { ndimage_sum(img) }
+pub fn ndimage_mean(img: arr.Array<f64>) -> f64 fails { Error } {
+    need(!img.values().is_empty(), "img")?
+    ndimage_sum(img) / img.values().len().to_f64()
+}
+pub fn mean(img: arr.Array<f64>) -> f64 fails { Error } { ndimage_mean(img)? }
+pub fn ndimage_maximum(img: arr.Array<f64>) -> f64 fails { Error } {
+    need(!img.values().is_empty(), "img")?
+    let m = img.values()[0]
+    for v in img.values() { m = std.f64.max(m, v) }
+    m
+}
+pub fn maximum(img: arr.Array<f64>) -> f64 fails { Error } { ndimage_maximum(img)? }
+pub fn ndimage_minimum(img: arr.Array<f64>) -> f64 fails { Error } {
+    need(!img.values().is_empty(), "img")?
+    let m = img.values()[0]
+    for v in img.values() { m = std.f64.min(m, v) }
+    m
+}
+pub fn minimum(img: arr.Array<f64>) -> f64 fails { Error } { ndimage_minimum(img)? }
+pub fn ndimage_median(img: arr.Array<f64>) -> f64 fails { Error } {
+    need(!img.values().is_empty(), "img")?
+    let s = img.values().to_vec()
+    std.slice.sort_by(mut s) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    let n = s.len()
+    if n % 2 == 1 { s[n / 2] } else { 0.5 * (s[n / 2 - 1] + s[n / 2]) }
+}
+pub fn median(img: arr.Array<f64>) -> f64 fails { Error } { ndimage_median(img)? }
+pub fn variance(img: arr.Array<f64>) -> f64 fails { Error } {
+    let n = img.values().len()
+    need(n > 0, "img")?
+    let m = ndimage_mean(img)?
+    let s: f64 = 0.0
+    for v in img.values() { let d = v - m; s += d * d }
+    s / n.to_f64()
+}
+pub fn standard_deviation(img: arr.Array<f64>) -> f64 fails { Error } { variance(img)?.sqrt() }
+
+pub fn correlate1d(x: [f64], kernel: [f64], mode: Boundary = .Reflect) -> Vec<f64> fails { Error } {
+    convolve1d(x, kernel, mode)?
+}
+pub fn uniform_filter1d(x: [f64], size: u64, mode: Boundary = .Reflect) -> Vec<f64> fails { Error } {
+    need(size > 0, "size")?
+    let k: Vec<f64> = [1.0 / size.to_f64() for _ in 0..size]
+    convolve1d(x, k, mode)?
+}
+pub fn maximum_filter1d(x: [f64], size: u64, mode: Boundary = .Reflect) -> Vec<f64> fails { Error } {
+    need(size > 0, "size")?
+    let n = x.len()
+    let half = (size / 2).to_i64()
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        let best = -std.f64.INFINITY
+        for j in 0..size {
+            let pos = i.to_i64() + j.to_i64() - half
+            let v = match sample_index(pos, n, mode) { .Some(idx) => x[idx], .None => 0.0 }
+            best = std.f64.max(best, v)
+        }
+        out[i] = best
+    }
+    move out
+}
+pub fn minimum_filter1d(x: [f64], size: u64, mode: Boundary = .Reflect) -> Vec<f64> fails { Error } {
+    need(size > 0, "size")?
+    let n = x.len()
+    let half = (size / 2).to_i64()
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        let best = std.f64.INFINITY
+        for j in 0..size {
+            let pos = i.to_i64() + j.to_i64() - half
+            let v = match sample_index(pos, n, mode) { .Some(idx) => x[idx], .None => 0.0 }
+            best = std.f64.min(best, v)
+        }
+        out[i] = best
+    }
+    move out
+}
+pub fn prewitt(img: arr.Array<f64>, axis: u64 = 1) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    if axis == 1 {
+        let tmp = apply_cols(img.values(), sh[0], sh[1], [1.0, 1.0, 1.0], .Reflect)?
+        let out = apply_rows(tmp, sh[0], sh[1], [1.0, 0.0, -1.0], .Reflect)?
+        arr.from_vec(out, sh)?
+    } else {
+        let tmp = apply_rows(img.values(), sh[0], sh[1], [1.0, 1.0, 1.0], .Reflect)?
+        let out = apply_cols(tmp, sh[0], sh[1], [1.0, 0.0, -1.0], .Reflect)?
+        arr.from_vec(out, sh)?
+    }
+}
+pub fn gaussian_laplace(img: arr.Array<f64>, sigma: f64) -> arr.Array<f64> fails { Error, arr.Error } {
+    laplace(gaussian_filter2d(img, sigma, .Reflect)?, .Reflect)?
+}
+pub fn gaussian_gradient_magnitude(img: arr.Array<f64>, sigma: f64) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sm = gaussian_filter2d(img, sigma, .Reflect)?
+    let gx = sobel_x(sm, .Reflect)?
+    let gy = sobel_y(sm, .Reflect)?
+    let out: Vec<f64> = [0.0 for _ in 0..gx.values().len()]
+    for i in 0..out.len() { out[i] = (gx.values()[i] * gx.values()[i] + gy.values()[i] * gy.values()[i]).sqrt() }
+    arr.from_vec(out, img.shape().to_vec())?
+}

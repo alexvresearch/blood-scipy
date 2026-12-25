@@ -1,0 +1,46 @@
+/// Additional `scipy.spatial.distance` metrics and pairwise distances.
+namespace sci
+
+pub fn cosine(u: [f64], v: [f64]) -> f64 fails { Error } { cosine_dist(u, v)? }
+pub fn correlation(u: [f64], v: [f64]) -> f64 fails { Error } { correlation_dist(u, v)? }
+pub fn jaccard(u: [f64], v: [f64]) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    let both: u64 = 0
+    let either: u64 = 0
+    for i in 0..u.len() {
+        let a = u[i] != 0.0
+        let b = v[i] != 0.0
+        if a || b { either += 1 }
+        if a && b { both += 1 }
+    }
+    if either == 0 { 0.0 } else { 1.0 - both.to_f64() / either.to_f64() }
+}
+pub fn dice(u: [f64], v: [f64]) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    let both: u64 = 0
+    let sa: u64 = 0
+    let sb: u64 = 0
+    for i in 0..u.len() {
+        if u[i] != 0.0 { sa += 1 }
+        if v[i] != 0.0 { sb += 1 }
+        if u[i] != 0.0 && v[i] != 0.0 { both += 1 }
+    }
+    if sa + sb == 0 { 0.0 } else { 1.0 - 2.0 * both.to_f64() / (sa + sb).to_f64() }
+}
+pub fn seuclidean(u: [f64], v: [f64], var: [f64]) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    same_len(u.len(), var.len())?
+    let s: f64 = 0.0
+    for i in 0..u.len() {
+        need(var[i] > 0.0, "var")?
+        let d = u[i] - v[i]
+        s += d * d / var[i]
+    }
+    s.sqrt()
+}
+pub fn minkowski_distance(u: [f64], v: [f64], p: f64) -> f64 fails { Error } { minkowski(u, v, p)? }
+pub fn distance_matrix(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    cdist_euclidean(a, b)?
+}
+pub fn pdist(a: arr.Array<f64>) -> Vec<f64> fails { Error } { pdist_euclidean(a)? }
+pub fn cdist(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { Error } { cdist_euclidean(a, b)? }

@@ -7,7 +7,7 @@ linear algebra helpers, constants and clustering.
 Depends on `arr`.
 
 This is an unofficial port. It covers a working subset of SciPy, not the whole library.
-`cases/coverage.py` counts public SciPy names that have a counterpart here: 227 of 1,561
+`cases/coverage.py` counts public SciPy names that have a counterpart here: 506 of 1,561
 in the modules it inspects. Options and extra methods can still be missing.
 
 ```sh

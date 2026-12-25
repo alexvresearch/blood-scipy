@@ -1,32 +1,187 @@
-/// `scipy.constants`: SI values used by the other modules. Names that would collide with
-/// functions in this namespace use the longer SciPy description.
+/// `scipy.constants`: CODATA and SI values matching SciPy 1.15.3.
 namespace sci
 
-pub const pi: f64 = 3.141592653589793
-pub const golden_ratio: f64 = 1.618033988749895
-pub const speed_of_light: f64 = 299792458.0
-pub const mu_0: f64 = 1.25663706212e-6
-pub const epsilon_0: f64 = 8.8541878128e-12
-pub const planck: f64 = 6.62607015e-34
-pub const hbar: f64 = 1.054571817e-34
-pub const gravitational_constant: f64 = 6.67430e-11
-pub const standard_gravity: f64 = 9.80665
-pub const elementary_charge: f64 = 1.602176634e-19
-pub const gas_constant: f64 = 8.314462618
-pub const avogadro: f64 = 6.02214076e23
-pub const boltzmann: f64 = 1.380649e-23
-pub const electron_mass: f64 = 9.1093837015e-31
-pub const proton_mass: f64 = 1.67262192369e-27
-pub const atomic_mass: f64 = 1.66053906660e-27
-pub const degree: f64 = 0.017453292519943295
+pub const Avogadro: f64 = 6.02214076e+23
+pub const Boltzmann: f64 = 1.380649e-23
+pub const Btu: f64 = 1055.05585262
+pub const Btu_IT: f64 = 1055.05585262
+pub const Btu_th: f64 = 1054.3502644888888
+pub const G: f64 = 6.6743e-11
+pub const Julian_year: f64 = 31557600.0
+pub const N_A: f64 = 6.02214076e+23
+pub const Planck: f64 = 6.62607015e-34
+pub const R: f64 = 8.31446261815324
+pub const Rydberg: f64 = 10973731.568157
+pub const Stefan_Boltzmann: f64 = 5.6703744191844314e-08
+pub const Wien: f64 = 0.0028977719551851727
+pub const acre: f64 = 4046.8564223999992
+pub const alpha: f64 = 0.0072973525643
+pub const angstrom: f64 = 1e-10
 pub const arcmin: f64 = 0.0002908882086657216
-pub const arcsec: f64 = 4.84813681109536e-6
-pub const minute: f64 = 60.0
-pub const hour: f64 = 3600.0
-pub const day: f64 = 86400.0
-pub const inch: f64 = 0.0254
-pub const foot: f64 = 0.3048
-pub const mile: f64 = 1609.344
-pub const liter: f64 = 0.001
-pub const gallon: f64 = 0.003785411784
+pub const arcminute: f64 = 0.0002908882086657216
+pub const arcsec: f64 = 4.84813681109536e-06
+pub const arcsecond: f64 = 4.84813681109536e-06
+pub const astronomical_unit: f64 = 149597870700.0
 pub const atm: f64 = 101325.0
+pub const atmosphere: f64 = 101325.0
+pub const atomic_mass: f64 = 1.66053906892e-27
+pub const atto: f64 = 1e-18
+pub const au: f64 = 149597870700.0
+pub const bar: f64 = 100000.0
+pub const barrel: f64 = 0.15898729492799998
+pub const bbl: f64 = 0.15898729492799998
+pub const blob: f64 = 175.12683524647636
+pub const c: f64 = 299792458.0
+pub const calorie: f64 = 4.184
+pub const calorie_IT: f64 = 4.1868
+pub const calorie_th: f64 = 4.184
+pub const carat: f64 = 0.0002
+pub const centi: f64 = 0.01
+pub const day: f64 = 86400.0
+pub const deci: f64 = 0.1
+pub const degree: f64 = 0.017453292519943295
+pub const degree_Fahrenheit: f64 = 0.5555555555555556
+pub const deka: f64 = 10.0
+pub const dyn: f64 = 1e-05
+pub const dyne: f64 = 1e-05
+pub const e: f64 = 1.602176634e-19
+pub const eV: f64 = 1.602176634e-19
+pub const electron_mass: f64 = 9.1093837139e-31
+pub const electron_volt: f64 = 1.602176634e-19
+pub const elementary_charge: f64 = 1.602176634e-19
+pub const epsilon_0: f64 = 8.8541878188e-12
+pub const erg: f64 = 1e-07
+pub const exa: f64 = 1e+18
+pub const exbi: f64 = 1.152921504606847e+18
+pub const femto: f64 = 1e-15
+pub const fermi: f64 = 1e-15
+pub const fine_structure: f64 = 0.0072973525643
+pub const fluid_ounce: f64 = 2.9573529562499998e-05
+pub const fluid_ounce_US: f64 = 2.9573529562499998e-05
+pub const fluid_ounce_imp: f64 = 2.84130625e-05
+pub const foot: f64 = 0.30479999999999996
+pub const g: f64 = 9.80665
+pub const gallon: f64 = 0.0037854117839999997
+pub const gallon_US: f64 = 0.0037854117839999997
+pub const gallon_imp: f64 = 0.00454609
+pub const gas_constant: f64 = 8.31446261815324
+pub const gibi: f64 = 1073741824.0
+pub const giga: f64 = 1000000000.0
+pub const golden_ratio: f64 = 1.618033988749895
+pub const grain: f64 = 6.479891e-05
+pub const gram: f64 = 0.001
+pub const gravitational_constant: f64 = 6.6743e-11
+pub const h: f64 = 6.62607015e-34
+pub const hbar: f64 = 1.0545718176461565e-34
+pub const hectare: f64 = 10000.0
+pub const hecto: f64 = 100.0
+pub const horsepower: f64 = 745.6998715822701
+pub const hour: f64 = 3600.0
+pub const hp: f64 = 745.6998715822701
+pub const inch: f64 = 0.0254
+pub const k: f64 = 1.380649e-23
+pub const kgf: f64 = 9.80665
+pub const kibi: f64 = 1024.0
+pub const kilo: f64 = 1000.0
+pub const kilogram_force: f64 = 9.80665
+pub const kmh: f64 = 0.2777777777777778
+pub const knot: f64 = 0.5144444444444445
+pub const lb: f64 = 0.45359236999999997
+pub const lbf: f64 = 4.4482216152605
+pub const light_year: f64 = 9460730472580800.0
+pub const liter: f64 = 0.001
+pub const litre: f64 = 0.001
+pub const long_ton: f64 = 1016.0469088
+pub const m_e: f64 = 9.1093837139e-31
+pub const m_n: f64 = 1.67492750056e-27
+pub const m_p: f64 = 1.67262192595e-27
+pub const m_u: f64 = 1.66053906892e-27
+pub const mach: f64 = 340.5
+pub const mebi: f64 = 1048576.0
+pub const mega: f64 = 1000000.0
+pub const metric_ton: f64 = 1000.0
+pub const micro: f64 = 1e-06
+pub const micron: f64 = 1e-06
+pub const mil: f64 = 2.5399999999999997e-05
+pub const mile: f64 = 1609.3439999999998
+pub const milli: f64 = 0.001
+pub const minute: f64 = 60.0
+pub const mmHg: f64 = 133.32236842105263
+pub const mph: f64 = 0.44703999999999994
+pub const mu_0: f64 = 1.25663706127e-06
+pub const nano: f64 = 1e-09
+pub const nautical_mile: f64 = 1852.0
+pub const neutron_mass: f64 = 1.67492750056e-27
+pub const ounce: f64 = 0.028349523124999998
+pub const oz: f64 = 0.028349523124999998
+pub const parsec: f64 = 3.085677581491367e+16
+pub const pebi: f64 = 1125899906842624.0
+pub const peta: f64 = 1000000000000000.0
+pub const pi: f64 = 3.141592653589793
+pub const pico: f64 = 1e-12
+pub const point: f64 = 0.00035277777777777776
+pub const pound: f64 = 0.45359236999999997
+pub const pound_force: f64 = 4.4482216152605
+pub const proton_mass: f64 = 1.67262192595e-27
+pub const psi: f64 = 6894.757293168361
+pub const pt: f64 = 0.00035277777777777776
+pub const quecto: f64 = 1e-30
+pub const quetta: f64 = 1e+30
+pub const ronna: f64 = 1e+27
+pub const ronto: f64 = 1e-27
+pub const short_ton: f64 = 907.1847399999999
+pub const sigma: f64 = 5.6703744191844314e-08
+pub const slinch: f64 = 175.12683524647636
+pub const slug: f64 = 14.593902937206364
+pub const speed_of_light: f64 = 299792458.0
+pub const speed_of_sound: f64 = 340.5
+pub const stone: f64 = 6.3502931799999995
+pub const survey_foot: f64 = 0.3048006096012192
+pub const survey_mile: f64 = 1609.3472186944373
+pub const tebi: f64 = 1099511627776.0
+pub const tera: f64 = 1000000000000.0
+pub const ton_TNT: f64 = 4184000000.0
+pub const torr: f64 = 133.32236842105263
+pub const troy_ounce: f64 = 0.031103476799999998
+pub const troy_pound: f64 = 0.37324172159999996
+pub const u: f64 = 1.66053906892e-27
+pub const week: f64 = 604800.0
+pub const yard: f64 = 0.9143999999999999
+pub const year: f64 = 31536000.0
+pub const yobi: f64 = 1.2089258196146292e+24
+pub const yocto: f64 = 1e-24
+pub const yotta: f64 = 1e+24
+pub const zebi: f64 = 1.1805916207174113e+21
+pub const zepto: f64 = 1e-21
+pub const zero_Celsius: f64 = 273.15
+pub const zetta: f64 = 1e+21
+
+priv fn temp_to_celsius(val: f64, scale: str) -> f64 fails { Error } {
+    if scale == "C" || scale == "Celsius" || scale == "celsius" { return val }
+    if scale == "K" || scale == "Kelvin" || scale == "kelvin" { return val - zero_Celsius }
+    if scale == "F" || scale == "Fahrenheit" || scale == "fahrenheit" { return (val - 32.0) * 5.0 / 9.0 }
+    if scale == "R" || scale == "Rankine" || scale == "rankine" { return (val - 491.67) * 5.0 / 9.0 }
+    fail Error.BadArgument { name: "scale".clone() }
+}
+
+/// Convert a temperature among Celsius, Kelvin, Fahrenheit and Rankine.
+pub fn convert_temperature(val: f64, old_scale: str, new_scale: str) -> f64 fails { Error } {
+    let celsius = temp_to_celsius(val, old_scale)?
+    if new_scale == "C" || new_scale == "Celsius" || new_scale == "celsius" { return celsius }
+    if new_scale == "K" || new_scale == "Kelvin" || new_scale == "kelvin" { return celsius + zero_Celsius }
+    if new_scale == "F" || new_scale == "Fahrenheit" || new_scale == "fahrenheit" { return celsius * 9.0 / 5.0 + 32.0 }
+    if new_scale == "R" || new_scale == "Rankine" || new_scale == "rankine" { return (celsius + zero_Celsius) * 9.0 / 5.0 }
+    fail Error.BadArgument { name: "new_scale".clone() }
+}
+
+/// Wavelength in metres to frequency in hertz.
+pub fn lambda2nu(lam: f64) -> f64 { c / lam }
+
+/// Frequency in hertz to wavelength in metres.
+pub fn nu2lambda(nu: f64) -> f64 { c / nu }
+
+pub const avogadro: f64 = N_A
+pub const boltzmann: f64 = k
+pub const planck: f64 = h
+pub const standard_gravity: f64 = g
+

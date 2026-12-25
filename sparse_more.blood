@@ -1,0 +1,44 @@
+/// Additional `scipy.sparse` constructors and predicates.
+namespace sci
+
+pub fn identity(n: u64) -> CsrMatrix { CsrMatrix.eye(n) }
+pub fn eye_array(n: u64) -> CsrMatrix { CsrMatrix.eye(n) }
+pub fn issparse(m: CsrMatrix) -> bool { m.rows + m.cols >= 0 }
+pub fn isspmatrix_csr(m: CsrMatrix) -> bool { issparse(m) }
+pub fn diags(diag: [f64]) -> CsrMatrix {
+    let n = diag.len()
+    CsrMatrix { rows: n, cols: n, indptr: [i for i in 0..n + 1], indices: [i for i in 0..n], data: diag.to_vec() }
+}
+pub fn find(m: CsrMatrix) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let rows: Vec<f64> = []
+    let cols: Vec<f64> = []
+    let data: Vec<f64> = []
+    for i in 0..m.rows {
+        for p in m.indptr[i]..m.indptr[i + 1] {
+            rows.push(i.to_f64())
+            cols.push(m.indices[p].to_f64())
+            data.push(m.data[p])
+        }
+    }
+    (move rows, move cols, move data)
+}
+pub fn tril(a: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let sh = a.shape()
+    need(sh.len() == 2, "a")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let v = a.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..rows { for j in 0..cols { if j <= i { out[i * cols + j] = v[i * cols + j] } } }
+    try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
+}
+pub fn triu(a: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    let sh = a.shape()
+    need(sh.len() == 2, "a")?
+    let rows = sh[0]
+    let cols = sh[1]
+    let v = a.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for i in 0..rows { for j in 0..cols { if j >= i { out[i * cols + j] = v[i * cols + j] } } }
+    try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
+}

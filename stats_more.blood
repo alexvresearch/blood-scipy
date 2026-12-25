@@ -1,0 +1,227 @@
+/// Additional `scipy.stats` distributions and descriptive functions.
+namespace sci
+
+priv fn sorted_f(x: [f64]) -> Vec<f64> {
+    let s = x.to_vec()
+    std.slice.sort_by(mut s) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    move s
+}
+priv fn median_f(x: [f64]) -> f64 {
+    let s = sorted_f(x)
+    let n = s.len()
+    if n % 2 == 1 { s[n / 2] } else { 0.5 * (s[n / 2 - 1] + s[n / 2]) }
+}
+
+pub fn rankdata(x: [f64]) -> Vec<f64> { average_ranks(x) }
+
+pub fn median_abs_deviation(x: [f64], scale: f64 = 1.0) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let med = median_f(x)
+    let d: Vec<f64> = [(v - med).abs() for v in x]
+    scale * median_f(d)
+}
+
+/// 1-D Wasserstein / earth-mover distance (`scipy.stats.wasserstein_distance`).
+pub fn wasserstein_distance(u: [f64], v: [f64]) -> f64 fails { Error } {
+    need(!u.is_empty() && !v.is_empty(), "u")?
+    let a = sorted_f(u)
+    let b = sorted_f(v)
+    let all: Vec<f64> = []
+    for x in a { all.push(x) }
+    for x in b { all.push(x) }
+    std.slice.sort_by(mut all) { p, q => if p < q { .Less } else if p > q { .Greater } else { .Equal } }
+    let acc: f64 = 0.0
+    let cdf_u: f64 = 0.0
+    let cdf_v: f64 = 0.0
+    let iu: u64 = 0
+    let iv: u64 = 0
+    for i in 0..all.len() - 1 {
+        let x = all[i]
+        while iu < a.len() && a[iu] <= x { iu += 1 }
+        while iv < b.len() && b[iv] <= x { iv += 1 }
+        cdf_u = iu.to_f64() / a.len().to_f64()
+        cdf_v = iv.to_f64() / b.len().to_f64()
+        acc += (cdf_u - cdf_v).abs() * (all[i + 1] - x)
+    }
+    acc
+}
+
+pub fn variation(x: [f64]) -> f64 fails { Error } {
+    need(x.len() >= 2, "x")?
+    var_f(x, 0).sqrt() / mean_f(x)
+}
+pub fn gstd(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let logs: Vec<f64> = []
+    for v in x { need(v > 0.0, "x")?; logs.push(v.ln()) }
+    var_f(logs, 1).sqrt().exp()
+}
+pub fn tmax(x: [f64], upperlimit: f64) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let m = -std.f64.INFINITY
+    let any = false
+    for v in x { if v <= upperlimit { m = std.f64.max(m, v); any = true } }
+    need(any, "x")?
+    m
+}
+pub fn tmin(x: [f64], lowerlimit: f64) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let m = std.f64.INFINITY
+    let any = false
+    for v in x { if v >= lowerlimit { m = std.f64.min(m, v); any = true } }
+    need(any, "x")?
+    m
+}
+pub fn tmean(x: [f64], lower: f64, upper: f64) -> f64 fails { Error } {
+    let s: f64 = 0.0
+    let n: u64 = 0
+    for v in x { if v >= lower && v <= upper { s += v; n += 1 } }
+    need(n > 0, "x")?
+    s / n.to_f64()
+}
+pub fn tvar(x: [f64], lower: f64, upper: f64) -> f64 fails { Error } {
+    let kept: Vec<f64> = [v for v in x if v >= lower && v <= upper]
+    need(kept.len() >= 2, "x")?
+    var_f(kept, 1)
+}
+pub fn tstd(x: [f64], lower: f64, upper: f64) -> f64 fails { Error } { tvar(x, lower, upper)?.sqrt() }
+pub fn tsem(x: [f64], lower: f64, upper: f64) -> f64 fails { Error } {
+    let kept: Vec<f64> = [v for v in x if v >= lower && v <= upper]
+    need(kept.len() >= 2, "x")?
+    (var_f(kept, 1) / kept.len().to_f64()).sqrt()
+}
+
+pub fn scoreatpercentile(x: [f64], per: f64) -> f64 fails { Error } {
+    need(!x.is_empty() && per >= 0.0 && per <= 100.0, "x")?
+    let s = sorted_f(x)
+    let pos = per / 100.0 * (s.len() - 1).to_f64()
+    let lo = pos.floor().to_u64()
+    let hi = std.num.min(lo + 1, s.len() - 1)
+    s[lo] + (pos - lo.to_f64()) * (s[hi] - s[lo])
+}
+pub fn percentileofscore(x: [f64], score: f64) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let n: f64 = 0.0
+    for v in x {
+        if v < score { n += 1.0 } else if v == score { n += 0.5 }
+    }
+    100.0 * n / x.len().to_f64()
+}
+pub fn mode(x: [f64]) -> (f64, u64) fails { Error } {
+    need(!x.is_empty(), "x")?
+    let s = sorted_f(x)
+    let best = s[0]
+    let best_n: u64 = 1
+    let cur = s[0]
+    let cur_n: u64 = 1
+    for i in 1..s.len() {
+        if s[i] == cur { cur_n += 1 } else { cur = s[i]; cur_n = 1 }
+        if cur_n > best_n || (cur_n == best_n && cur < best) { best = cur; best_n = cur_n }
+    }
+    (best, best_n)
+}
+pub fn zmap(scores: [f64], compare: [f64]) -> Vec<f64> fails { Error } {
+    need(compare.len() >= 2, "compare")?
+    let m = mean_f(compare)
+    let sd = var_f(compare, 1).sqrt()
+    [(v - m) / sd for v in scores]
+}
+pub fn circmean(x: [f64]) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    let s: f64 = 0.0
+    let c: f64 = 0.0
+    for v in x { s += v.sin(); c += v.cos() }
+    let a = s.atan2(c)
+    if a < 0.0 { a + 2.0 * std.f64.PI } else { a }
+}
+
+pub fn kstest(x: [f64]) -> (f64, f64) fails { Error } {
+    ks_1samp(x) { z => norm_cdf(z) }?
+}
+pub fn normaltest(x: [f64]) -> (f64, f64) fails { Error } {
+    need(x.len() >= 8, "x")?
+    let (zs, _) = skewtest(x)?
+    let (zk, _) = kurtosistest(x)?
+    let k2 = zs * zs + zk * zk
+    (k2, 1.0 - chi2_cdf(k2, 2.0))
+}
+pub fn skewtest(x: [f64]) -> (f64, f64) fails { Error } {
+    need(x.len() >= 8, "x")?
+    let n = x.len().to_f64()
+    let b = skew(x)?
+    let y = b * ((n + 1.0) * (n + 3.0) / (6.0 * (n - 2.0))).sqrt()
+    let beta2 = 3.0 * (n * n + 27.0 * n - 70.0) * (n + 1.0) * (n + 3.0) / ((n - 2.0) * (n + 5.0) * (n + 7.0) * (n + 9.0))
+    let w2 = -1.0 + (2.0 * (beta2 - 1.0)).sqrt()
+    let delta = 1.0 / (0.5 * w2.ln()).sqrt()
+    let alpha = (2.0 / (w2 - 1.0)).sqrt()
+    let y2 = if y == 0.0 { 1.0 } else { y }
+    let z = delta * (y2 / alpha + ((y2 / alpha) * (y2 / alpha) + 1.0).sqrt()).ln()
+    (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+}
+pub fn kurtosistest(x: [f64]) -> (f64, f64) fails { Error } {
+    need(x.len() >= 5, "x")?
+    let n = x.len().to_f64()
+    let k = kurtosis(x)?
+    let e = 3.0 * (n - 1.0) / (n + 1.0)
+    let varb2 = 24.0 * n * (n - 2.0) * (n - 3.0) / ((n + 1.0) * (n + 1.0) * (n + 3.0) * (n + 5.0))
+    let xk = (k + 3.0 - e) / varb2.sqrt()
+    let sqrtbeta1 = 6.0 * (n * n - 5.0 * n + 2.0) / ((n + 7.0) * (n + 9.0)) * (6.0 * (n + 3.0) * (n + 5.0) / (n * (n - 2.0) * (n - 3.0))).sqrt()
+    let a = 6.0 + 8.0 / sqrtbeta1 * (2.0 / sqrtbeta1 + (1.0 + 4.0 / (sqrtbeta1 * sqrtbeta1)).sqrt())
+    let term = 1.0 - 2.0 / (9.0 * a) - ((1.0 - 2.0 / a) / (1.0 + xk * (2.0 / (a - 4.0)).sqrt())).pow(1.0 / 3.0)
+    let z = term / (2.0 / (9.0 * a)).sqrt()
+    (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+}
+
+pub fn uniform_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z < 0.0 || z > 1.0 { 0.0 } else { 1.0 / scale }
+}
+pub fn uniform_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z <= 0.0 { 0.0 } else if z >= 1.0 { 1.0 } else { z }
+}
+pub fn uniform_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { loc + scale * p }
+
+pub fn weibull_min_pdf(x: f64, c: f64, scale: f64 = 1.0) -> f64 {
+    if x < 0.0 { return 0.0 }
+    let z = x / scale
+    c / scale * z.pow(c - 1.0) * (-z.pow(c)).exp()
+}
+pub fn weibull_min_cdf(x: f64, c: f64, scale: f64 = 1.0) -> f64 {
+    if x <= 0.0 { 0.0 } else { 1.0 - (-(x / scale).pow(c)).exp() }
+}
+pub fn weibull_min_ppf(p: f64, c: f64, scale: f64 = 1.0) -> f64 { scale * (-(1.0 - p).ln()).pow(1.0 / c) }
+
+pub fn lognorm_pdf(x: f64, s: f64, scale: f64 = 1.0) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    let z = (x / scale).ln() / s
+    (-0.5 * z * z).exp() / (x * s * (2.0 * std.f64.PI).sqrt())
+}
+pub fn lognorm_cdf(x: f64, s: f64, scale: f64 = 1.0) -> f64 {
+    if x <= 0.0 { 0.0 } else { norm_cdf((x / scale).ln() / s) }
+}
+pub fn lognorm_ppf(p: f64, s: f64, scale: f64 = 1.0) -> f64 { scale * (s * norm_ppf(p)).exp() }
+
+pub fn rayleigh_pdf(x: f64, scale: f64 = 1.0) -> f64 {
+    if x < 0.0 { 0.0 } else { x / (scale * scale) * (-0.5 * (x / scale) * (x / scale)).exp() }
+}
+pub fn rayleigh_cdf(x: f64, scale: f64 = 1.0) -> f64 {
+    if x <= 0.0 { 0.0 } else { 1.0 - (-0.5 * (x / scale) * (x / scale)).exp() }
+}
+pub fn maxwell_pdf(x: f64) -> f64 {
+    if x < 0.0 { 0.0 } else { (2.0 / std.f64.PI).sqrt() * x * x * (-0.5 * x * x).exp() }
+}
+pub fn maxwell_cdf(x: f64) -> f64 {
+    if x <= 0.0 { 0.0 } else { gammainc(1.5, 0.5 * x * x) }
+}
+pub fn halfnorm_pdf(x: f64) -> f64 { if x < 0.0 { 0.0 } else { (2.0 / std.f64.PI).sqrt() * (-0.5 * x * x).exp() } }
+pub fn halfnorm_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { 2.0 * norm_cdf(x) - 1.0 } }
+pub fn gumbel_r_pdf(x: f64) -> f64 { let z = (-x).exp(); z * (-z).exp() }
+pub fn gumbel_r_cdf(x: f64) -> f64 { (-(-x).exp()).exp() }
+pub fn pareto_pdf(x: f64, b: f64) -> f64 { if x < 1.0 { 0.0 } else { b / x.pow(b + 1.0) } }
+pub fn pareto_cdf(x: f64, b: f64) -> f64 { if x <= 1.0 { 0.0 } else { 1.0 - x.pow(-b) } }
+pub fn expon_logpdf(x: f64) -> f64 { if x < 0.0 { -std.f64.INFINITY } else { -x } }
+pub fn chi2_sf(x: f64, df: f64) -> f64 { if x <= 0.0 { 1.0 } else { gammaincc(0.5 * df, 0.5 * x) } }
+pub fn norm_sf(x: f64) -> f64 { 0.5 * erfc(x / 2.0f64.sqrt()) }
+pub fn poisson_sf(k: u64, mu: f64) -> f64 { gammainc((k + 1).to_f64(), mu) }
+

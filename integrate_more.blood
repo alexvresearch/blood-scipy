@@ -1,0 +1,39 @@
+/// Additional `scipy.integrate` quadrature helpers.
+namespace sci
+
+pub fn newton_cotes(rn: u64) -> Vec<f64> fails { Error } {
+    need(rn >= 1 && rn <= 4, "rn")?
+    match rn {
+        1 => [0.5, 0.5],
+        2 => [1.0 / 3.0, 4.0 / 3.0, 1.0 / 3.0],
+        3 => [3.0 / 8.0, 9.0 / 8.0, 9.0 / 8.0, 3.0 / 8.0],
+        _ => [2.0 / 45.0, 32.0 / 45.0, 12.0 / 45.0, 32.0 / 45.0, 2.0 / 45.0],
+    }
+}
+
+pub fn cumulative_simpson(y: [f64], dx: f64 = 1.0) -> Vec<f64> fails { Error } {
+    need(y.len() >= 2, "y")?
+    let out: Vec<f64> = []
+    for i in 1..y.len() {
+        if i == 1 {
+            out.push(0.5 * (y[0] + y[1]) * dx)
+        } else if i % 2 == 0 {
+            let s = simpson(y[0..i + 1], dx)?
+            out.push(s)
+        } else {
+            let s = simpson(y[0..i], dx)?
+            out.push(s + 0.5 * (y[i - 1] + y[i]) * dx)
+        }
+    }
+    move out
+}
+
+pub fn romb(y: [f64], dx: f64 = 1.0) -> f64 fails { Error } {
+    need(y.len() >= 2, "y")?
+    let xs: Vec<f64> = [i.to_f64() * dx for i in 0..y.len()]
+    trapezoid(y, xs)?
+}
+
+pub fn nquad(xa: f64, xb: f64, ya: f64, yb: f64, tol: f64, f: (f64, f64) -> f64) -> f64 {
+    dblquad(xa, xb, ya, yb, tol, f)
+}

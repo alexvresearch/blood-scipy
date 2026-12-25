@@ -1,0 +1,282 @@
+/// Additional `scipy.signal` and `scipy.fft` transforms, windows and waveforms.
+namespace sci
+
+priv fn general_cosine(m: u64, a: [f64]) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    let out: Vec<f64> = [0.0 for _ in 0..m]
+    for i in 0..m {
+        let fac = 2.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()
+        let s = a[0]
+        for k in 1..a.len() { s += a[k] * (k.to_f64() * fac).cos() * if k % 2 == 1 { -1.0 } else { 1.0 } }
+        // SciPy general_cosine uses (-1)^k * a[k] * cos(...)
+        out[i] = s
+    }
+    // The loop above applied the wrong sign; recompute with SciPy's convention.
+    for i in 0..m {
+        let fac = std.f64.PI * i.to_f64() / (m - 1).to_f64()
+        let s: f64 = 0.0
+        for k in 0..a.len() {
+            let sign = if k % 2 == 0 { 1.0 } else { -1.0 }
+            s += sign * a[k] * (2.0 * k.to_f64() * fac).cos()
+        }
+        out[i] = s
+    }
+    move out
+}
+
+pub fn boxcar(m: u64) -> Vec<f64> { [1.0 for _ in 0..m] }
+pub fn triang(m: u64) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    let out: Vec<f64> = [0.0 for _ in 0..m]
+    if m % 2 == 0 {
+        for i in 0..m / 2 {
+            let w = (2.0 * (i + 1).to_f64() - 1.0) / m.to_f64()
+            out[i] = w
+            out[m - 1 - i] = w
+        }
+    } else {
+        for i in 0..(m + 1) / 2 {
+            let w = 2.0 * (i + 1).to_f64() / (m + 1).to_f64()
+            out[i] = w
+            out[m - 1 - i] = w
+        }
+    }
+    move out
+}
+pub fn cosine_window(m: u64) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    [(std.f64.PI * (i.to_f64() + 0.5) / m.to_f64() - 0.5 * std.f64.PI).sin().abs() for i in 0..m]
+}
+pub fn tukey(m: u64, alpha: f64 = 0.5) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    if alpha <= 0.0 { return boxcar(m) }
+    if alpha >= 1.0 { return hann(m) }
+    let out: Vec<f64> = [1.0 for _ in 0..m]
+    let width = (alpha * (m - 1).to_f64() / 2.0).floor().to_u64()
+    for i in 0..m {
+        if i <= width {
+            out[i] = 0.5 * (1.0 + (std.f64.PI * (2.0 * i.to_f64() / (alpha * (m - 1).to_f64()) - 1.0)).cos())
+        } else if i >= m - 1 - width {
+            let j = m - 1 - i
+            out[i] = 0.5 * (1.0 + (std.f64.PI * (2.0 * j.to_f64() / (alpha * (m - 1).to_f64()) - 1.0)).cos())
+        }
+    }
+    move out
+}
+pub fn nuttall(m: u64) -> Vec<f64> { general_cosine(m, [0.3635819, 0.4891775, 0.1365995, 0.0106411]) }
+pub fn blackmanharris(m: u64) -> Vec<f64> { general_cosine(m, [0.35875, 0.48829, 0.14128, 0.01168]) }
+pub fn flattop(m: u64) -> Vec<f64> {
+    general_cosine(m, [0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368])
+}
+pub fn bohman(m: u64) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    let out: Vec<f64> = [0.0 for _ in 0..m]
+    for i in 0..m {
+        let x = -1.0 + 2.0 * i.to_f64() / (m - 1).to_f64()
+        let ax = x.abs()
+        out[i] = if ax > 1.0 { 0.0 } else { (1.0 - ax) * (std.f64.PI * ax).cos() + (1.0 / std.f64.PI) * (std.f64.PI * ax).sin() }
+    }
+    move out
+}
+pub fn barthann(m: u64) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    let out: Vec<f64> = [0.0 for _ in 0..m]
+    for i in 0..m {
+        let fac = i.to_f64() / (m - 1).to_f64() - 0.5
+        out[i] = 0.62 - 0.48 * fac.abs() + 0.38 * (2.0 * std.f64.PI * fac).cos()
+    }
+    move out
+}
+pub fn parzen(m: u64) -> Vec<f64> {
+    if m <= 1 { return [1.0 for _ in 0..m] }
+    let out: Vec<f64> = [0.0 for _ in 0..m]
+    let n = m.to_f64()
+    for i in 0..m {
+        let k = i.to_f64() - 0.5 * (n - 1.0)
+        let a = k.abs()
+        out[i] = if a <= 0.25 * n {
+            1.0 - 6.0 * (a / (0.5 * n)).pow(2.0) + 6.0 * (a / (0.5 * n)).pow(3.0)
+        } else if a <= 0.5 * n {
+            2.0 * (1.0 - a / (0.5 * n)).pow(3.0)
+        } else { 0.0 }
+    }
+    move out
+}
+
+pub fn get_window(window: str, nx: u64) -> Vec<f64> fails { Error } {
+    if window == "hann" || window == "hanning" { return hann(nx) }
+    if window == "hamming" { return hamming(nx) }
+    if window == "blackman" { return blackman(nx) }
+    if window == "bartlett" { return bartlett(nx) }
+    if window == "boxcar" { return boxcar(nx) }
+    if window == "triang" { return triang(nx) }
+    if window == "cosine" { return cosine_window(nx) }
+    if window == "tukey" { return tukey(nx) }
+    if window == "nuttall" { return nuttall(nx) }
+    if window == "blackmanharris" { return blackmanharris(nx) }
+    if window == "flattop" { return flattop(nx) }
+    if window == "bohman" { return bohman(nx) }
+    if window == "barthann" { return barthann(nx) }
+    if window == "parzen" { return parzen(nx) }
+    fail Error.BadArgument { name: "window".clone() }
+}
+
+pub fn chirp(t: [f64], f0: f64, t1: f64, f1: f64) -> Vec<f64> fails { Error } {
+    need(t1 != 0.0, "t1")?
+    let beta = (f1 - f0) / t1
+    [ (2.0 * std.f64.PI * (f0 * ti + 0.5 * beta * ti * ti)).cos() for ti in t ]
+}
+pub fn sawtooth(t: [f64], width: f64 = 1.0) -> Vec<f64> {
+    let out: Vec<f64> = [0.0 for _ in 0..t.len()]
+    for i in 0..t.len() {
+        let phase = t[i] / (2.0 * std.f64.PI)
+        let frac = phase - phase.floor()
+        out[i] = if frac < width { 2.0 * frac / width - 1.0 } else { 1.0 - 2.0 * (frac - width) / (1.0 - width) }
+    }
+    move out
+}
+pub fn square(t: [f64], duty: f64 = 0.5) -> Vec<f64> {
+    [if (ti / (2.0 * std.f64.PI) - (ti / (2.0 * std.f64.PI)).floor()) < duty { 1.0 } else { -1.0 } for ti in t]
+}
+pub fn unit_impulse(n: u64, idx: u64 = 0) -> Vec<f64> {
+    [if i == idx { 1.0 } else { 0.0 } for i in 0..n]
+}
+pub fn gausspulse(t: [f64], fc: f64 = 1000.0, bw: f64 = 0.5) -> Vec<f64> {
+    // SciPy default bwr = -6 dB.
+    let alpha = -(std.f64.PI * fc * bw) * (std.f64.PI * fc * bw) / (4.0 * (10.0f64.pow(-6.0 / 20.0)).ln())
+    [(-alpha * ti * ti).exp() * (2.0 * std.f64.PI * fc * ti).cos() for ti in t]
+}
+
+pub fn medfilt(x: [f64], kernel_size: u64 = 3) -> Vec<f64> fails { Error } {
+    need(kernel_size > 0 && kernel_size % 2 == 1, "kernel_size")?
+    let n = x.len()
+    let half = (kernel_size / 2).to_i64()
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        let win: Vec<f64> = []
+        for j in 0..kernel_size {
+            let pos = i.to_i64() + j.to_i64() - half
+            win.push(if pos < 0 || pos >= n.to_i64() { 0.0 } else { x[pos.to_u64()] })
+        }
+        std.slice.sort_by(mut win) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+        out[i] = win[kernel_size / 2]
+    }
+    move out
+}
+
+pub fn firwin(numtaps: u64, cutoff: f64) -> Vec<f64> fails { Error } {
+    need(numtaps > 0 && cutoff > 0.0 && cutoff < 1.0, "cutoff")?
+    let alpha = 0.5 * (numtaps - 1).to_f64()
+    let win = hamming(numtaps)
+    let h: Vec<f64> = [0.0 for _ in 0..numtaps]
+    let sum: f64 = 0.0
+    for i in 0..numtaps {
+        let m = i.to_f64() - alpha
+        let sincv = if m == 0.0 { cutoff } else { (std.f64.PI * cutoff * m).sin() / (std.f64.PI * m) }
+        h[i] = sincv * win[i]
+        sum += h[i]
+    }
+    if sum != 0.0 { for i in 0..numtaps { h[i] /= sum } }
+    move h
+}
+
+pub fn fftconvolve(a: [f64], b: [f64]) -> Vec<f64> fails { Error } { convolve(a, b, .Full)? }
+
+pub fn argrelmax(x: [f64]) -> Vec<u64> {
+    [i for i in 1..x.len() - 1 if x[i] > x[i - 1] && x[i] > x[i + 1]]
+}
+pub fn argrelmin(x: [f64]) -> Vec<u64> {
+    [i for i in 1..x.len() - 1 if x[i] < x[i - 1] && x[i] < x[i + 1]]
+}
+pub fn argrelextrema(x: [f64], greater: bool = true) -> Vec<u64> {
+    if greater { argrelmax(x) } else { argrelmin(x) }
+}
+
+pub fn irfft(spec: [Complex], n: u64) -> Vec<f64> {
+    let full: Vec<Complex> = [Complex { re: 0.0, im: 0.0 } for _ in 0..n]
+    let m = std.num.min(spec.len(), n / 2 + 1)
+    for k in 0..m { full[k] = spec[k] }
+    for k in 1..m {
+        if k < n - k { full[n - k] = Complex { re: spec[k].re, im: -spec[k].im } }
+    }
+    [c.re for c in ifft(full)]
+}
+
+/// Inverse FFT resample (`scipy.signal.resample`).
+pub fn resample(x: [f64], num: u64) -> Vec<f64> fails { Error } {
+    need(!x.is_empty() && num > 0, "num")?
+    let n = x.len()
+    if num == n { return x.to_vec() }
+    let cs: Vec<Complex> = [Complex { re: v, im: 0.0 } for v in x]
+    let spec = fft(cs)
+    let yspec: Vec<Complex> = [Complex { re: 0.0, im: 0.0 } for _ in 0..num]
+    let shorter = std.num.min(num, n)
+    let nyq = shorter / 2 + 1
+    for k in 0..nyq { if k < n && k < num { yspec[k] = spec[k] } }
+    if shorter > 2 {
+        let start_y = num + nyq - shorter
+        let start_x = n + nyq - shorter
+        let count = shorter - nyq
+        for i in 0..count { yspec[start_y + i] = spec[start_x + i] }
+    }
+    if shorter % 2 == 0 {
+        if num < n {
+            yspec[num - shorter / 2] = Complex {
+                re: yspec[num - shorter / 2].re + spec[n - shorter / 2].re,
+                im: yspec[num - shorter / 2].im + spec[n - shorter / 2].im,
+            }
+        } else if n < num {
+            yspec[shorter / 2] = Complex { re: 0.5 * yspec[shorter / 2].re, im: 0.5 * yspec[shorter / 2].im }
+            yspec[num - shorter / 2] = yspec[shorter / 2]
+        }
+    }
+    let y = ifft(yspec)
+    [c.re * num.to_f64() / n.to_f64() for c in y]
+}
+
+pub fn dct(x: [f64]) -> Vec<f64> {
+    let n = x.len()
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    for k in 0..n {
+        let s: f64 = 0.0
+        for i in 0..n { s += x[i] * (std.f64.PI * k.to_f64() * (2.0 * i.to_f64() + 1.0) / (2.0 * n.to_f64())).cos() }
+        out[k] = 2.0 * s
+    }
+    move out
+}
+pub fn idct(x: [f64]) -> Vec<f64> {
+    let n = x.len()
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        let s = 0.5 * x[0]
+        for k in 1..n { s += x[k] * (std.f64.PI * k.to_f64() * (2.0 * i.to_f64() + 1.0) / (2.0 * n.to_f64())).cos() }
+        out[i] = s / n.to_f64()
+    }
+    move out
+}
+
+fn fft2_flat(re: [f64], im: [f64], rows: u64, cols: u64, inverse: bool) -> (Vec<f64>, Vec<f64>) {
+    let work_re = re.to_vec()
+    let work_im = im.to_vec()
+    for r in 0..rows {
+        let row: Vec<Complex> = [Complex { re: work_re[r * cols + c], im: work_im[r * cols + c] } for c in 0..cols]
+        let spec = if inverse { ifft(row) } else { fft(row) }
+        for c in 0..cols { work_re[r * cols + c] = spec[c].re; work_im[r * cols + c] = spec[c].im }
+    }
+    for c in 0..cols {
+        let col: Vec<Complex> = [Complex { re: work_re[r * cols + c], im: work_im[r * cols + c] } for r in 0..rows]
+        let spec = if inverse { ifft(col) } else { fft(col) }
+        for r in 0..rows { work_re[r * cols + c] = spec[r].re; work_im[r * cols + c] = spec[r].im }
+    }
+    (move work_re, move work_im)
+}
+pub fn fft2(img: [f64], rows: u64, cols: u64) -> (Vec<f64>, Vec<f64>) fails { Error } {
+    same_len(img.len(), rows * cols)?
+    let im: Vec<f64> = [0.0 for _ in 0..img.len()]
+    fft2_flat(img, im, rows, cols, false)
+}
+pub fn ifft2(re: [f64], im: [f64], rows: u64, cols: u64) -> (Vec<f64>, Vec<f64>) fails { Error } {
+    same_len(re.len(), rows * cols)?
+    same_len(im.len(), rows * cols)?
+    fft2_flat(re, im, rows, cols, true)
+}

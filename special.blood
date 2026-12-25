@@ -19,26 +19,99 @@ priv fn same_len(a: u64, b: u64) fails { Error } {
 
 // --- Gamma, Beta & Incomplete Gamma/Beta ---
 
-priv const LANCZOS: [f64; 9] = [
-    0.99999999999980993, 676.5203681218851, -1259.1392167224028,
-    771.32342877765313, -176.61502916214059, 12.507343278686905,
-    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
-]
+priv const LOG_SQRT_2PI: f64 = 0.9189385332046728
+priv const HALF_LOG_2PI: f64 = 0.9189385332046728
 
+/// Stirling series after raising the argument to at least 8. One logarithm on the hot path.
+priv fn lgamma_stirling(x: f64) -> f64 {
+    let z = x
+    let acc: f64 = 0.0
+    while z < 8.0 {
+        acc -= z.ln()
+        z += 1.0
+    }
+    let inv = 1.0 / z
+    let inv2 = inv * inv
+    let series = inv * (1.0 / 12.0 + inv2 * (-1.0 / 360.0 + inv2 * (1.0 / 1260.0 + inv2 * (-1.0 / 1680.0 + inv2 * (1.0 / 1188.0 + inv2 * (-691.0 / 360360.0 + inv2 / 156.0))))))
+    acc + (z - 0.5) * z.ln() - z + HALF_LOG_2PI + series
+}
+
+/// Lanczos `g = 7` below 8, Stirling series from 8 up.
 pub fn lgamma(x: f64) -> f64 {
     if x < 0.5 { return (std.f64.PI / (std.f64.PI * x).sin()).abs().ln() - lgamma(1.0 - x) }
+    if x >= 8.0 { return lgamma_stirling(x) }
     let y = x - 1.0
-    let s = LANCZOS[0]
-    for i in 1u64..9 { s += LANCZOS[i] / (y + i.to_f64()) }
+    let s = 0.99999999999980993
+        + 676.5203681218851 / (y + 1.0)
+        - 1259.1392167224028 / (y + 2.0)
+        + 771.32342877765313 / (y + 3.0)
+        - 176.61502916214059 / (y + 4.0)
+        + 12.507343278686905 / (y + 5.0)
+        - 0.13857109526572012 / (y + 6.0)
+        + 9.9843695780195716e-6 / (y + 7.0)
+        + 1.5056327351493116e-7 / (y + 8.0)
     let t = y + 7.5
-    0.5 * (2.0 * std.f64.PI).ln() + (y + 0.5) * t.ln() - t + s.ln()
+    LOG_SQRT_2PI + (y + 0.5) * t.ln() - t + s.ln()
 }
 
+/// Recurrence onto `[1, 2]`, then a degree-10 polynomial on each half-interval.
 pub fn gamma(x: f64) -> f64 {
-    if x <= 0.0 && x == x.floor() { return std.f64.NAN }
-    if x < 0.5 { return std.f64.PI / ((std.f64.PI * x).sin() * gamma(1.0 - x)) }
-    lgamma(x).exp()
+    if x >= 1.0 && x == x.floor() {
+        if x >= 172.0 { return std.f64.INFINITY }
+        let n = x.to_u64()
+        let f: f64 = 1.0
+        for k in 2..n { f *= k.to_f64() }
+        return f
+    }
+    if x >= 0.5 {
+        let z = x
+        let acc: f64 = 1.0
+        if z >= 2.0 {
+            let steps = (z - 1.0).floor().to_u64()
+            for _ in 0..steps {
+                z -= 1.0
+                acc *= z
+            }
+        }
+        if z < 1.0 {
+            acc /= z
+            z += 1.0
+        }
+        if z < 1.5 {
+            let t = z - 1.25
+            return acc * ((((((((((
+                0.09641400973045154 * t
+                - 0.11914533124191475) * t
+                + 0.13287326235851654) * t
+                - 0.16530411708338955) * t
+                + 0.20753861754476524) * t
+                - 0.2504612359194255) * t
+                + 0.3272590210890564) * t
+                - 0.32577860115700047) * t
+                + 0.5660774732050635) * t
+                - 0.2061644466517791) * t
+                + 0.9064024770541886)
+        }
+        let t = z - 1.75
+        return acc * ((((((((((
+            0.0022402111777313012 * t
+            - 0.0038521598260688353) * t
+            + 0.006506570714827069) * t
+            - 0.010475184426017551) * t
+            + 0.021581821073306896) * t
+            - 0.023191231510141876) * t
+            + 0.0873192528881018) * t
+            + 0.0031471611313124014) * t
+            + 0.3792715940438774) * t
+            + 0.22744265847257175) * t
+            + 0.9190625268488691)
+    }
+    if x == x.floor() { return std.f64.NAN }
+    std.f64.PI / ((std.f64.PI * x).sin() * gamma(1.0 - x))
 }
+
+/// Evaluate `gamma` for every value in `x`.
+pub fn gamma_vec(x: [f64]) -> Vec<f64> { [gamma(v) for v in x] }
 
 pub fn digamma(x: f64) -> f64 {
     let z = x
