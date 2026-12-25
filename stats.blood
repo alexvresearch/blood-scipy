@@ -293,3 +293,236 @@ pub fn kendalltau(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
     let z = tau.abs() / var.sqrt()
     (tau, 2.0 * (1.0 - norm_cdf(z)))
 }
+
+pub fn expon_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z < 0.0 { 0.0 } else { (-z).exp() / scale }
+}
+pub fn expon_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z < 0.0 { 0.0 } else { 1.0 - (-z).exp() }
+}
+pub fn expon_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { loc - scale * (1.0 - p).ln() }
+
+pub fn t_pdf(x: f64, df: f64) -> f64 {
+    let c = ((df + 1.0) / 2.0)
+    (lgamma(c) - lgamma(df / 2.0)).exp() / (df * std.f64.PI).sqrt() * (1.0 + x * x / df).pow(-c)
+}
+pub fn t_ppf(p: f64, df: f64) -> f64 {
+    if p <= 0.0 { return -std.f64.INFINITY }
+    if p >= 1.0 { return std.f64.INFINITY }
+    let lo = -1.0e6
+    let hi = 1.0e6
+    for _ in 0u64..80 {
+        let mid = 0.5 * (lo + hi)
+        if t_cdf(mid, df) < p { lo = mid } else { hi = mid }
+    }
+    0.5 * (lo + hi)
+}
+pub fn chi2_pdf(x: f64, df: f64) -> f64 {
+    if x < 0.0 { return 0.0 }
+    if x == 0.0 { return if df == 2.0 { 0.5 } else if df < 2.0 { std.f64.INFINITY } else { 0.0 } }
+    ((0.5 * df - 1.0) * x.ln() - 0.5 * x - (0.5 * df) * 2.0f64.ln() - lgamma(0.5 * df)).exp()
+}
+pub fn chi2_ppf(p: f64, df: f64) -> f64 { 2.0 * gammaincinv(0.5 * df, p) }
+pub fn gamma_pdf(x: f64, a: f64, scale: f64 = 1.0) -> f64 {
+    if x < 0.0 { return 0.0 }
+    ((a - 1.0) * (x / scale).ln() - x / scale - lgamma(a) - scale.ln()).exp()
+}
+pub fn beta_pdf(x: f64, a: f64, b: f64) -> f64 {
+    if x < 0.0 || x > 1.0 { return 0.0 }
+    (x.pow(a - 1.0) * (1.0 - x).pow(b - 1.0)) / beta(a, b)
+}
+pub fn f_cdf(x: f64, dfn: f64, dfd: f64) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    betainc(0.5 * dfn, 0.5 * dfd, dfn * x / (dfn * x + dfd))
+}
+pub fn cauchy_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    1.0 / (std.f64.PI * scale * (1.0 + z * z))
+}
+pub fn cauchy_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    0.5 + ((x - loc) / scale).atan() / std.f64.PI
+}
+pub fn laplace_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    0.5 / scale * (-((x - loc) / scale).abs()).exp()
+}
+pub fn laplace_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z < 0.0 { 0.5 * z.exp() } else { 1.0 - 0.5 * (-z).exp() }
+}
+pub fn logistic_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    let e = (-z).exp()
+    e / (scale * (1.0 + e) * (1.0 + e))
+}
+pub fn logistic_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { expit((x - loc) / scale) }
+pub fn poisson_cdf(k: u64, mu: f64) -> f64 { gammaincc((k + 1).to_f64(), mu) }
+
+pub fn sem(x: [f64]) -> f64 fails { Error } {
+    need(x.len() >= 2, "x")?
+    (var_f(x, 1) / x.len().to_f64()).sqrt()
+}
+pub fn moment(x: [f64], order: u64) -> f64 fails { Error } {
+    need(!x.is_empty(), "x")?
+    if order == 0 { return 1.0 }
+    let m = mean_f(x)
+    let s: f64 = 0.0
+    for v in x { s += (v - m).pow(order.to_f64()) }
+    s / x.len().to_f64()
+}
+pub fn trim_mean(x: [f64], proportiontocut: f64) -> f64 fails { Error } {
+    need(!x.is_empty() && proportiontocut >= 0.0 && proportiontocut < 0.5, "x")?
+    let s = x.to_vec()
+    std.slice.sort_by(mut s) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    let cut = (proportiontocut * s.len().to_f64()).floor().to_u64()
+    mean_f(s[cut..s.len() - cut])
+}
+
+pub struct DescribeResult {
+    pub nobs: u64,
+    pub min: f64,
+    pub max: f64,
+    pub mean: f64,
+    pub variance: f64,
+    pub skewness: f64,
+    pub kurtosis: f64,
+}
+pub fn describe(x: [f64]) -> DescribeResult fails { Error } {
+    need(!x.is_empty(), "x")?
+    let lo = x[0]
+    let hi = x[0]
+    for v in x { lo = std.f64.min(lo, v); hi = std.f64.max(hi, v) }
+    DescribeResult {
+        nobs: x.len(), min: lo, max: hi, mean: mean_f(x),
+        variance: if x.len() > 1 { var_f(x, 1) } else { std.f64.NAN },
+        skewness: skew(x)?, kurtosis: kurtosis(x)?,
+    }
+}
+
+/// Paired Student's t-test.
+pub fn ttest_rel(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
+    same_len(a.len(), b.len())?
+    let d: Vec<f64> = [a[i] - b[i] for i in 0..a.len()]
+    ttest_1samp(d, 0.0)?
+}
+
+/// Two-sample Kolmogorov-Smirnov test, asymptotic p-value.
+pub fn ks_2samp(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
+    need(!a.is_empty() && !b.is_empty(), "a")?
+    let sa = a.to_vec(); let sb = b.to_vec()
+    std.slice.sort_by(mut sa) { x, y => if x < y { .Less } else if x > y { .Greater } else { .Equal } }
+    std.slice.sort_by(mut sb) { x, y => if x < y { .Less } else if x > y { .Greater } else { .Equal } }
+    let i: u64 = 0
+    let j: u64 = 0
+    let d: f64 = 0.0
+    let na = sa.len().to_f64(); let nb = sb.len().to_f64()
+    while i < sa.len() && j < sb.len() {
+        if sa[i] < sb[j] { i += 1 }
+        else if sb[j] < sa[i] { j += 1 }
+        else {
+            let v = sa[i]
+            while i < sa.len() && sa[i] == v { i += 1 }
+            while j < sb.len() && sb[j] == v { j += 1 }
+        }
+        d = std.f64.max(d, (i.to_f64() / na - j.to_f64() / nb).abs())
+    }
+    while i < sa.len() { i += 1; d = std.f64.max(d, (i.to_f64() / na - j.to_f64() / nb).abs()) }
+    while j < sb.len() { j += 1; d = std.f64.max(d, (i.to_f64() / na - j.to_f64() / nb).abs()) }
+    let en = (na * nb / (na + nb)).sqrt()
+    (d, ks_survival((en + 0.12 + 0.11 / en) * d))
+}
+
+pub struct LinregressResult { pub slope: f64, pub intercept: f64, pub rvalue: f64, pub pvalue: f64, pub stderr: f64 }
+/// Ordinary least-squares line `y = slope * x + intercept`.
+pub fn linregress(x: [f64], y: [f64]) -> LinregressResult fails { Error } {
+    same_len(x.len(), y.len())?
+    need(x.len() >= 3, "x")?
+    let mx = mean_f(x); let my = mean_f(y)
+    let sxx: f64 = 0.0; let syy: f64 = 0.0; let sxy: f64 = 0.0
+    for i in 0..x.len() {
+        let dx = x[i] - mx; let dy = y[i] - my
+        sxx += dx * dx; syy += dy * dy; sxy += dx * dy
+    }
+    need(sxx > 0.0, "x")?
+    let slope = sxy / sxx
+    let intercept = my - slope * mx
+    let r = sxy / (sxx * syy).sqrt()
+    let df = (x.len() - 2).to_f64()
+    let stderr = ((syy - slope * sxy) / df / sxx).sqrt()
+    let t = if stderr == 0.0 { std.f64.INFINITY } else { slope / stderr }
+    LinregressResult { slope, intercept, rvalue: r, pvalue: 2.0 * (1.0 - t_cdf(t.abs(), df)), stderr }
+}
+
+/// One-way ANOVA F-test for two or more groups.
+pub fn f_oneway(groups: [Vec<f64>]) -> (f64, f64) fails { Error } {
+    need(groups.len() >= 2, "groups")?
+    let n: u64 = 0
+    let grand: f64 = 0.0
+    for g in groups { need(!g.is_empty(), "groups")?; n += g.len(); for v in g { grand += v } }
+    grand /= n.to_f64()
+    let ssb: f64 = 0.0
+    let ssw: f64 = 0.0
+    for g in groups {
+        let m = mean_f(g)
+        ssb += g.len().to_f64() * (m - grand) * (m - grand)
+        for v in g { ssw += (v - m) * (v - m) }
+    }
+    let dfb = (groups.len() - 1).to_f64()
+    let dfw = (n - groups.len()).to_f64()
+    need(dfw > 0.0 && ssw > 0.0, "groups")?
+    let f = (ssb / dfb) / (ssw / dfw)
+    (f, 1.0 - f_cdf(f, dfb, dfw))
+}
+
+/// Wilcoxon signed-rank test, asymptotic without continuity correction.
+pub fn wilcoxon(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
+    same_len(x.len(), y.len())?
+    let d: Vec<f64> = []
+    for i in 0..x.len() { let v = x[i] - y[i]; if v != 0.0 { d.push(v) } }
+    need(!d.is_empty(), "x")?
+    let absd: Vec<f64> = [v.abs() for v in d]
+    let ranks = average_ranks(absd)
+    let wp: f64 = 0.0
+    for i in 0..d.len() { if d[i] > 0.0 { wp += ranks[i] } }
+    let n = d.len().to_f64()
+    let mu = n * (n + 1.0) / 4.0
+    let sigma = (n * (n + 1.0) * (2.0 * n + 1.0) / 24.0).sqrt()
+    let z = (wp - mu).abs() / sigma
+    (wp, 2.0 * (1.0 - norm_cdf(z)))
+}
+
+/// Kruskal-Wallis H-test, chi-squared asymptotic p-value.
+pub fn kruskal(groups: [Vec<f64>]) -> (f64, f64) fails { Error } {
+    need(groups.len() >= 2, "groups")?
+    let all: Vec<f64> = []
+    for g in groups { need(!g.is_empty(), "groups")?; for v in g { all.push(v) } }
+    let ranks = average_ranks(all)
+    let n = all.len().to_f64()
+    let h: f64 = 0.0
+    let at: u64 = 0
+    for g in groups {
+        let rs: f64 = 0.0
+        for _ in 0..g.len() { rs += ranks[at]; at += 1 }
+        h += rs * rs / g.len().to_f64()
+    }
+    h = 12.0 / (n * (n + 1.0)) * h - 3.0 * (n + 1.0)
+    (h, 1.0 - chi2_cdf(h, (groups.len() - 1).to_f64()))
+}
+
+/// Jarque-Bera normality test.
+pub fn jarque_bera(x: [f64]) -> (f64, f64) fails { Error } {
+    need(x.len() >= 2, "x")?
+    let s = skew(x)?; let k = kurtosis(x)?
+    let n = x.len().to_f64()
+    let jb = n / 6.0 * (s * s + 0.25 * k * k)
+    (jb, 1.0 - chi2_cdf(jb, 2.0))
+}
+
+/// Standard error of the slope is already on `linregress`. Rank-sum is Mann-Whitney with U.
+pub fn ranksums(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
+    let (u, p) = mannwhitneyu(a, b)?
+    let n1 = a.len().to_f64(); let n2 = b.len().to_f64()
+    let z = (u - 0.5 * n1 * n2) / (n1 * n2 * (n1 + n2 + 1.0) / 12.0).sqrt()
+    (z, p)
+}

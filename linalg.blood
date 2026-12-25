@@ -1,0 +1,70 @@
+/// `scipy.linalg` wrappers over `arr` plus triangular solves and a scaling-and-squaring matrix exponential.
+namespace sci
+
+pub fn linalg_solve(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr.solve(a, b)? }
+pub fn linalg_inv(a: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr.inv(a)? }
+pub fn linalg_det(a: arr.Array<f64>) -> f64 fails { arr.Error } { arr.det(a)? }
+pub fn linalg_qr(a: arr.Array<f64>) -> (arr.Array<f64>, arr.Array<f64>) fails { arr.Error } { arr.qr(a)? }
+pub fn linalg_svd(a: arr.Array<f64>) -> arr.Svd fails { arr.Error } { arr.svd(a)? }
+pub fn linalg_eigh(a: arr.Array<f64>) -> (arr.Array<f64>, arr.Array<f64>) fails { arr.Error } { arr.eigh(a)? }
+pub fn linalg_cholesky(a: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr.cholesky(a)? }
+pub fn linalg_lstsq(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Lstsq fails { arr.Error } { arr.lstsq(a, b)? }
+pub fn linalg_pinv(a: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr.pinv(a)? }
+
+/// Solve `T x = b` for a lower or upper triangular matrix.
+pub fn solve_triangular(t: arr.Array<f64>, b: [f64], lower: bool = false) -> Vec<f64> fails { Error } {
+    let sh = t.shape()
+    need(sh.len() == 2 && sh[0] == sh[1] && sh[0] == b.len(), "t")?
+    let n = sh[0]
+    let a = t.values()
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    if lower {
+        for i in 0..n {
+            let s = b[i]
+            for j in 0..i { s -= a[i * n + j] * x[j] }
+            if a[i * n + i] == 0.0 { fail Error.Singular }
+            x[i] = s / a[i * n + i]
+        }
+    } else {
+        let i = n
+        while i > 0 {
+            i -= 1
+            let s = b[i]
+            for j in i + 1..n { s -= a[i * n + j] * x[j] }
+            if a[i * n + i] == 0.0 { fail Error.Singular }
+            x[i] = s / a[i * n + i]
+        }
+    }
+    move x
+}
+
+fn matmul_nn(a: [f64], b: [f64], n: u64) -> Vec<f64> {
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n { for k in 0..n { let aik = a[i * n + k]; for j in 0..n { out[i * n + j] += aik * b[k * n + j] } } }
+    move out
+}
+
+/// Matrix exponential by scaling and squaring with a Taylor polynomial (`scipy.linalg.expm`).
+pub fn expm(a: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = a.shape()
+    need(sh.len() == 2 && sh[0] == sh[1], "a")?
+    let n = sh[0]
+    let inf: f64 = 0.0
+    for i in 0..n {
+        let s: f64 = 0.0
+        for j in 0..n { s += a.values()[i * n + j].abs() }
+        inf = std.f64.max(inf, s)
+    }
+    let sq: u64 = 0
+    let scaled = a.values().to_vec()
+    while inf > 0.5 { inf *= 0.5; sq += 1; for i in 0..scaled.len() { scaled[i] *= 0.5 } }
+    let ident: Vec<f64> = [if i / n == i % n { 1.0 } else { 0.0 } for i in 0..n * n]
+    let term = ident.clone()
+    let acc = ident.clone()
+    for k in 1u64..19 {
+        term = matmul_nn(term, scaled, n)
+        for i in 0..term.len() { term[i] /= k.to_f64(); acc[i] += term[i] }
+    }
+    for _ in 0..sq { acc = matmul_nn(acc, acc, n) }
+    arr.from_vec(move acc, [n, n])?
+}

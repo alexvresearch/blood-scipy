@@ -1,0 +1,32 @@
+/// `scipy.constants`: SI values used by the other modules. Names that would collide with
+/// functions in this namespace use the longer SciPy description.
+namespace sci
+
+pub const pi: f64 = 3.141592653589793
+pub const golden_ratio: f64 = 1.618033988749895
+pub const speed_of_light: f64 = 299792458.0
+pub const mu_0: f64 = 1.25663706212e-6
+pub const epsilon_0: f64 = 8.8541878128e-12
+pub const planck: f64 = 6.62607015e-34
+pub const hbar: f64 = 1.054571817e-34
+pub const gravitational_constant: f64 = 6.67430e-11
+pub const standard_gravity: f64 = 9.80665
+pub const elementary_charge: f64 = 1.602176634e-19
+pub const gas_constant: f64 = 8.314462618
+pub const avogadro: f64 = 6.02214076e23
+pub const boltzmann: f64 = 1.380649e-23
+pub const electron_mass: f64 = 9.1093837015e-31
+pub const proton_mass: f64 = 1.67262192369e-27
+pub const atomic_mass: f64 = 1.66053906660e-27
+pub const degree: f64 = 0.017453292519943295
+pub const arcmin: f64 = 0.0002908882086657216
+pub const arcsec: f64 = 4.84813681109536e-6
+pub const minute: f64 = 60.0
+pub const hour: f64 = 3600.0
+pub const day: f64 = 86400.0
+pub const inch: f64 = 0.0254
+pub const foot: f64 = 0.3048
+pub const mile: f64 = 1609.344
+pub const liter: f64 = 0.001
+pub const gallon: f64 = 0.003785411784
+pub const atm: f64 = 101325.0

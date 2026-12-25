@@ -153,3 +153,49 @@ pub fn solve_ivp_rk45(
     }
     (move ts, move ys)
 }
+
+/// Composite Simpson over samples with matching abscissae (`scipy.integrate.simpson`).
+pub fn simpson_x(y: [f64], x: [f64]) -> f64 fails { Error } {
+    same_len(y.len(), x.len())?
+    need(y.len() >= 3, "y")?
+    let s: f64 = 0.0
+    let i: u64 = 0
+    while i + 2 < y.len() {
+        let h0 = x[i + 1] - x[i]
+        let h1 = x[i + 2] - x[i + 1]
+        s += (h0 + h1) / 6.0 * (y[i] * (2.0 - h1 / h0) + y[i + 1] * (h0 + h1) * (h0 + h1) / (h0 * h1) + y[i + 2] * (2.0 - h0 / h1))
+        i += 2
+    }
+    if i + 1 < y.len() { s += 0.5 * (y[i] + y[i + 1]) * (x[i + 1] - x[i]) }
+    s
+}
+
+/// Cumulative trapezoid, returning `n-1` values (`scipy.integrate.cumulative_trapezoid`).
+pub fn cumulative_trapezoid(y: [f64], x: [f64]) -> Vec<f64> fails { Error } {
+    same_len(y.len(), x.len())?
+    need(y.len() >= 2, "y")?
+    let out: Vec<f64> = []
+    let acc: f64 = 0.0
+    for i in 1..y.len() {
+        acc += 0.5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1])
+        out.push(acc)
+    }
+    move out
+}
+
+/// Nested 1-D quadrature on a rectangle (`scipy.integrate.dblquad`).
+pub fn dblquad(xa: f64, xb: f64, ya: f64, yb: f64, tol: f64, f: (f64, f64) -> f64) -> f64 {
+    let (v, _) = quad(xa, xb, tol, 12) { x =>
+        let (inner, _) = quad(ya, yb, tol, 12) { y => f(x, y) }
+        inner
+    }
+    v
+}
+
+/// Alias of adaptive RK45 (`scipy.integrate.solve_ivp`).
+pub fn solve_ivp(
+    t0: f64, t1: f64, y0: [f64], rtol: f64, atol: f64,
+    f: (f64, [f64]) -> Vec<f64>,
+) -> (Vec<f64>, Vec<Vec<f64>>) fails { Error } {
+    solve_ivp_rk45(t0, t1, y0, rtol, atol, f)?
+}

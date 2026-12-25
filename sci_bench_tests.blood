@@ -1,0 +1,79 @@
+namespace sci
+
+test "speed cases against the clock" {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("case\tbest_us\tmedian_us\tcheck\n")?
+        let xs: Vec<f64> = [0.4 + 0.001 * i.to_f64() for i in 0u64..20000]
+        let times: Vec<u64> = []
+        let check = 0.0
+        for _ in 0u64..9 {
+            let start = std.perf.now_ns()
+            let s: f64 = 0.0
+            for x in xs { s += gamma(x) }
+            check = s.black_box()
+            times.push(std.perf.now_ns() - start)
+        }
+        times.sort()
+        std.sys.Stdio.write_out("gamma 20000\t${times[0] / 1000}\t${times[4] / 1000}\t$check\n")?
+
+        times = []
+        for _ in 0u64..9 {
+            let start = std.perf.now_ns()
+            let s: f64 = 0.0
+            for x in xs { s += j0(x) }
+            check = s.black_box()
+            times.push(std.perf.now_ns() - start)
+        }
+        times.sort()
+        std.sys.Stdio.write_out("j0 20000\t${times[0] / 1000}\t${times[4] / 1000}\t$check\n")?
+
+        let sig: Vec<f64> = [(0.01 * i.to_f64()).sin() for i in 0u64..4096]
+        times = []
+        for _ in 0u64..9 {
+            let start = std.perf.now_ns()
+            let spec = rfft(sig)
+            check = spec[3].re.black_box()
+            times.push(std.perf.now_ns() - start)
+        }
+        times.sort()
+        std.sys.Stdio.write_out("rfft 4096\t${times[0] / 1000}\t${times[4] / 1000}\t$check\n")?
+
+        let long: Vec<f64> = [(0.001 * i.to_f64()).cos() for i in 0u64..100000]
+        times = []
+        for _ in 0u64..9 {
+            let start = std.perf.now_ns()
+            let y = gaussian_filter1d(long, 2.0)?
+            check = y[50].black_box()
+            times.push(std.perf.now_ns() - start)
+        }
+        times.sort()
+        std.sys.Stdio.write_out("gaussian_filter1d 100000\t${times[0] / 1000}\t${times[4] / 1000}\t$check\n")?
+
+        let n: u64 = 80
+        let mat: Vec<f64> = [if i / n == i % n { 4.0 } else { 0.01 } for i in 0..n * n]
+        let rhs: Vec<f64> = [1.0 for _ in 0..n]
+        let a = try { arr.from_vec<f64>(move mat, [n, n])? } catch { _ => fail Error.BadArgument { name: "a" } }
+        let b = try { arr.from_vec<f64>(move rhs, [n])? } catch { _ => fail Error.BadArgument { name: "b" } }
+        times = []
+        for _ in 0u64..9 {
+            let start = std.perf.now_ns()
+            let sol = linalg_solve(a, b)?
+            check = sol.values()[0].black_box()
+            times.push(std.perf.now_ns() - start)
+        }
+        times.sort()
+        std.sys.Stdio.write_out("solve 80x80\t${times[0] / 1000}\t${times[4] / 1000}\t$check\n")?
+
+        let ys: Vec<f64> = [i.to_f64() * i.to_f64() for i in 0u64..100000]
+        let ts: Vec<f64> = [i.to_f64() for i in 0u64..100000]
+        times = []
+        for _ in 0u64..9 {
+            let start = std.perf.now_ns()
+            check = trapezoid(ys, ts)?.black_box()
+            times.push(std.perf.now_ns() - start)
+        }
+        times.sort()
+        std.sys.Stdio.write_out("trapezoid 100000\t${times[0] / 1000}\t${times[4] / 1000}\t$check\n")?
+        assert check > 0.0
+    }
+}

@@ -253,3 +253,257 @@ pub fn perm(n: u64, k: u64) -> f64 {
     if k > n { return 0.0 }
     (lgamma((n + 1).to_f64()) - lgamma((n - k + 1).to_f64())).exp().round()
 }
+
+pub fn gammaln(x: f64) -> f64 { lgamma(x) }
+pub fn log1p(x: f64) -> f64 { x.log1p() }
+pub fn expm1(x: f64) -> f64 { x.expm1() }
+pub fn xlogy(x: f64, y: f64) -> f64 { if x == 0.0 { 0.0 } else { x * y.ln() } }
+pub fn xlog1py(x: f64, y: f64) -> f64 { if x == 0.0 { 0.0 } else { x * y.log1p() } }
+pub fn ndtr(x: f64) -> f64 { 0.5 * (1.0 + (x / 2.0f64.sqrt()).erf()) }
+pub fn ndtri(p: f64) -> f64 { 2.0f64.sqrt() * erfinv(2.0 * p - 1.0) }
+
+/// Sign of `gamma(x)`: `+1`, `-1`, or NaN at the poles.
+pub fn gammasgn(x: f64) -> f64 {
+    if x > 0.0 { return 1.0 }
+    if x == x.floor() { return std.f64.NAN }
+    if ((-x).floor().to_i64() % 2) == 0 { -1.0 } else { 1.0 }
+}
+
+/// Reciprocal gamma `1 / gamma(x)`, including the zeros at the non-positive integers.
+pub fn rgamma(x: f64) -> f64 {
+    if x <= 0.0 && x == x.floor() { return 0.0 }
+    1.0 / gamma(x)
+}
+
+pub fn factorial2(n: i64) -> f64 {
+    if n <= 0 { return 1.0 }
+    let r: f64 = 1.0
+    let k = n
+    while k > 1 { r *= k.to_f64(); k -= 2 }
+    r
+}
+
+/// Rising factorial (`scipy.special.poch`).
+pub fn poch(z: f64, m: f64) -> f64 {
+    if m == 0.0 { return 1.0 }
+    (lgamma(z + m) - lgamma(z)).exp() * gammasgn(z + m) * gammasgn(z)
+}
+
+/// Inverse complementary error function.
+pub fn erfcinv(y: f64) -> f64 {
+    if y <= 0.0 { return if y == 0.0 { std.f64.INFINITY } else { std.f64.NAN } }
+    if y >= 2.0 { return if y == 2.0 { -std.f64.INFINITY } else { std.f64.NAN } }
+    erfinv(1.0 - y)
+}
+
+/// Polygamma of order `n` (`n = 0` is digamma). Recurrence plus asymptotic series.
+pub fn polygamma(n: u64, x: f64) -> f64 {
+    if n == 0 { return digamma(x) }
+    if x <= 0.0 && x == x.floor() { return std.f64.NAN }
+    let z = x
+    let s: f64 = 0.0
+    let sign = if n % 2 == 0 { -1.0 } else { 1.0 }
+    let fact: f64 = 1.0
+    for k in 1..n + 1 { fact *= k.to_f64() }
+    while z < 12.0 {
+        s += sign * fact / z.pow((n + 1).to_f64())
+        z += 1.0
+    }
+    let inv = 1.0 / z
+    let p = inv.pow(n.to_f64())
+    // Bernoulli asymptotic expansion of polygamma.
+    let series = fact / n.to_f64() * p
+        + 0.5 * fact * p * inv
+        + fact * (n + 1).to_f64() / 12.0 * p * inv * inv
+        - fact * (n + 1).to_f64() * (n + 2).to_f64() * (n + 3).to_f64() / 720.0 * p * inv.pow(4.0)
+    sign * (s + series)
+}
+
+/// Inverse of the regularized lower incomplete gamma, by safeguarded Newton iteration.
+pub fn gammaincinv(a: f64, p: f64) -> f64 {
+    if a <= 0.0 || p < 0.0 || p > 1.0 { return std.f64.NAN }
+    if p == 0.0 { return 0.0 }
+    if p == 1.0 { return std.f64.INFINITY }
+    let x = std.f64.max(a * p.pow(1.0 / a), 1e-12)
+    for _ in 0u64..80 {
+        let f = gammainc(a, x) - p
+        let d = ((a - 1.0) * x.ln() - x - lgamma(a)).exp()
+        if d.abs() < 1e-300 { break }
+        let step = f / d
+        let next = x - step
+        if next <= 0.0 { x *= 0.5 } else { x = next }
+        if step.abs() <= 1e-14 * std.f64.max(x, 1.0) { break }
+    }
+    x
+}
+
+/// Inverse of the regularized incomplete beta, by safeguarded Newton iteration.
+pub fn betaincinv(a: f64, b: f64, p: f64) -> f64 {
+    if a <= 0.0 || b <= 0.0 || p < 0.0 || p > 1.0 { return std.f64.NAN }
+    if p == 0.0 { return 0.0 }
+    if p == 1.0 { return 1.0 }
+    let lo = 0.0
+    let hi = 1.0
+    for _ in 0u64..80 {
+        let mid = 0.5 * (lo + hi)
+        if betainc(a, b, mid) < p { lo = mid } else { hi = mid }
+    }
+    0.5 * (lo + hi)
+}
+
+/// Riemann zeta for real `x != 1`, via Euler-Maclaurin and the reflection formula.
+pub fn zeta(x: f64) -> f64 {
+    if x == 1.0 { return std.f64.INFINITY }
+    if x < 0.0 {
+        if x == x.floor() && ((-x).to_i64() % 2) == 0 { return 0.0 }
+        let s = 1.0 - x
+        return 2.0f64.pow(x) * std.f64.PI.pow(x - 1.0) * (0.5 * std.f64.PI * x).sin() * gamma(s) * zeta(s)
+    }
+    let n: u64 = 20
+    let s: f64 = 0.0
+    for k in 1..n { s += 1.0 / k.to_f64().pow(x) }
+    let nf = n.to_f64()
+    s += 1.0 / ((x - 1.0) * nf.pow(x - 1.0)) + 0.5 / nf.pow(x)
+    let inv = 1.0 / nf
+    let inv2 = inv * inv
+    let p = nf.pow(-x)
+    s += x * p * inv / 12.0
+    s -= x * (x + 1.0) * (x + 2.0) * p * inv * inv2 / 720.0
+    s += x * (x + 1.0) * (x + 2.0) * (x + 3.0) * (x + 4.0) * p * inv * inv2 * inv2 / 30240.0
+    s
+}
+
+/// Dawson function `dawsn(x) = exp(-x^2) * integral_0^x exp(t^2) dt`.
+pub fn dawsn(x: f64) -> f64 {
+    if x == 0.0 { return 0.0 }
+    let ax = x.abs()
+    let ans = if ax < 6.0 {
+        let term = ax
+        let sum = ax
+        let z = ax * ax
+        for k in 1u64..160 {
+            term *= -2.0 * z / (2 * k + 1).to_f64()
+            sum += term
+            if k > 8 && term.abs() <= 1e-18 * std.f64.max(sum.abs(), 1e-30) { break }
+        }
+        sum
+    } else {
+        let inv = 1.0 / ax
+        let inv2 = inv * inv
+        0.5 * inv * (1.0 + 0.5 * inv2 + 0.75 * inv2 * inv2 + 1.875 * inv2.pow(3.0) + 6.5625 * inv2.pow(4.0))
+    }
+    if x < 0.0 { -ans.abs() } else { ans.abs() }
+}
+
+/// Complete elliptic integral of the first kind `K(m)`, with parameter `m = k^2`.
+pub fn ellipk(m: f64) -> f64 {
+    if m < 0.0 || m >= 1.0 { return if m == 1.0 { std.f64.INFINITY } else { std.f64.NAN } }
+    let a = 1.0
+    let b = (1.0 - m).sqrt()
+    for _ in 0u64..20 {
+        let an = 0.5 * (a + b)
+        b = (a * b).sqrt()
+        a = an
+        if (a - b).abs() <= 1e-15 * a { break }
+    }
+    0.5 * std.f64.PI / a
+}
+
+/// Complete elliptic integral of the second kind `E(m)`, with parameter `m = k^2`.
+pub fn ellipe(m: f64) -> f64 {
+    if m < 0.0 || m > 1.0 { return std.f64.NAN }
+    if m == 1.0 { return 1.0 }
+    let a = 1.0
+    let b = (1.0 - m).sqrt()
+    let c = m.sqrt()
+    let sum = 0.5 * c * c
+    let p2: f64 = 1.0
+    for _ in 0u64..20 {
+        let an = 0.5 * (a + b)
+        let bn = (a * b).sqrt()
+        c = 0.5 * (a - b)
+        p2 *= 2.0
+        sum += p2 * 0.5 * c * c
+        a = an
+        b = bn
+        if c.abs() <= 1e-15 * a { break }
+    }
+    0.5 * std.f64.PI / a * (1.0 - sum)
+}
+
+/// Bessel function of the second kind `Y_0(x)` for `x > 0`.
+pub fn y0(x: f64) -> f64 {
+    if x <= 0.0 { return if x == 0.0 { -std.f64.INFINITY } else { std.f64.NAN } }
+    if x < 8.0 {
+        let y = x * x
+        let num = -2957821389.0 + y * (7062834065.0 + y * (-512359803.6 + y * (10879881.29 + y * (-86327.92757 + y * 228.4622733))))
+        let den = 40076544269.0 + y * (745249964.8 + y * (7189466.438 + y * (47447.26470 + y * (226.1030244 + y))))
+        num / den + 0.636619772 * j0(x) * x.ln()
+    } else {
+        let z = 8.0 / x
+        let y = z * z
+        let xx = x - 0.785398164
+        let p = 1.0 + y * (-0.1098628627e-2 + y * (0.2734510407e-4 + y * (-0.2073370639e-5 + y * 0.2093887211e-6)))
+        let q = -0.1562499995e-1 + y * (0.1430488765e-3 + y * (-0.6911147651e-5 + y * (0.7621095161e-6 - y * 0.934935152e-7)))
+        (0.636619772 / x).sqrt() * (xx.sin() * p + z * xx.cos() * q)
+    }
+}
+
+/// Bessel function of the second kind `Y_1(x)` for `x > 0`.
+pub fn y1(x: f64) -> f64 {
+    if x <= 0.0 { return if x == 0.0 { -std.f64.INFINITY } else { std.f64.NAN } }
+    if x < 8.0 {
+        let y = x * x
+        let num = x * (-0.4900604943e13 + y * (0.1275274390e13 + y * (-0.5153438139e11 + y * (0.7349264551e9 + y * (-0.4237922726e7 + y * 0.8511937935e4)))))
+        let den = 0.2499580570e14 + y * (0.4244419664e12 + y * (0.3733650367e10 + y * (0.2245904002e8 + y * (0.1020426050e6 + y * (0.3549632885e3 + y)))))
+        num / den + 0.636619772 * (j1(x) * x.ln() - 1.0 / x)
+    } else {
+        let z = 8.0 / x
+        let y = z * z
+        let xx = x - 2.356194491
+        let p = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * (-0.240337019e-6))))
+        let q = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)))
+        (0.636619772 / x).sqrt() * (xx.sin() * p + z * xx.cos() * q)
+    }
+}
+
+/// Modified Bessel function of the second kind `K_0(x)` for `x > 0`.
+pub fn k0(x: f64) -> f64 {
+    if x <= 0.0 { return if x == 0.0 { std.f64.INFINITY } else { std.f64.NAN } }
+    if x <= 2.0 {
+        let y = 0.25 * x * x
+        -(x / 2.0).ln() * i0(x) - 0.57721566 + y * (0.42278420 + y * (0.23069756 + y * (0.03488590 + y * (0.00262698 + y * (0.00010750 + y * 0.00000740)))))
+    } else {
+        let y = 2.0 / x
+        (-x).exp() / x.sqrt() * (1.25331414 + y * (-0.07832358 + y * (0.02189568 + y * (-0.01062446 + y * (0.00587872 + y * (-0.00251540 + y * 0.00053208))))))
+    }
+}
+
+/// Modified Bessel function of the second kind `K_1(x)` for `x > 0`.
+pub fn k1(x: f64) -> f64 {
+    if x <= 0.0 { return if x == 0.0 { std.f64.INFINITY } else { std.f64.NAN } }
+    if x <= 2.0 {
+        let y = 0.25 * x * x
+        (x / 2.0).ln() * i1(x) + (1.0 / x) * (1.0 + y * (0.15443144 + y * (-0.67278579 + y * (-0.18156897 + y * (-0.01919402 + y * (-0.00110404 + y * -0.00004686))))))
+    } else {
+        let y = 2.0 / x
+        (-x).exp() / x.sqrt() * (1.25331414 + y * (0.23498619 + y * (-0.03655620 + y * (0.01504268 + y * (-0.00780353 + y * (0.00325614 + y * -0.00068245))))))
+    }
+}
+
+/// Principal branch of the Lambert W function, `W_0(x)` for `x >= -1/e`.
+pub fn lambertw(x: f64) -> f64 {
+    if x < -1.0 / std.f64.E { return std.f64.NAN }
+    if x == 0.0 { return 0.0 }
+    if x == -1.0 / std.f64.E { return -1.0 }
+    let w = if x < 1.0 { x } else if x == 1.0 { 0.5 } else { x.ln() - x.ln().ln() }
+    for _ in 0u64..40 {
+        let ew = w.exp()
+        let f = w * ew - x
+        let d = ew * (w + 1.0) - (w + 2.0) * f / (2.0 * w + 2.0)
+        let next = w - f / d
+        if (next - w).abs() <= 1e-15 * std.f64.max(1.0, next.abs()) { return next }
+        w = next
+    }
+    w
+}

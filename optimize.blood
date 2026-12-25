@@ -1,5 +1,5 @@
-/// `scipy.optimize`: 1-D root finding, bounded minimization, Nelder-Mead, BFGS, L-BFGS and
-/// damped Gauss-Newton / Levenberg-Marquardt nonlinear least squares.
+/// `scipy.optimize`: 1-D root finding, bounded minimization, Nelder-Mead, BFGS, L-BFGS,
+/// least squares, NNLS and the linear assignment problem.
 namespace sci
 
 // --- 1-D root finding ---
@@ -292,4 +292,294 @@ priv fn solve_linear_dense(move a: Vec<f64>, n: u64, move b: Vec<f64>) -> Vec<f6
         x[i] = s / a[i * n + i]
     }
     move x
+}
+
+/// Brent 1-D minimizer on `[a, b]`, matching the algorithm behind `scipy.optimize.minimize_scalar`.
+pub fn brent(a_in: f64, b_in: f64, tol: f64, max_iter: u64, f: f64 -> f64) -> (f64, f64) {
+    let golden_ratio = 0.5 * (3.0 - 5.0f64.sqrt())
+    let a = std.f64.min(a_in, b_in)
+    let b = std.f64.max(a_in, b_in)
+    let x = a + golden_ratio * (b - a)
+    let w = x
+    let v = x
+    let fx = f(x)
+    let fw = fx
+    let fv = fx
+    let d: f64 = 0.0
+    let e: f64 = 0.0
+    for _ in 0..max_iter {
+        let m = 0.5 * (a + b)
+        let tol1 = tol * x.abs() + 1e-12
+        let tol2 = 2.0 * tol1
+        if (x - m).abs() <= tol2 - 0.5 * (b - a) { break }
+        let use_gold = e.abs() <= tol1
+        if !use_gold {
+            let r = (x - w) * (fx - fv)
+            let q0 = (x - v) * (fx - fw)
+            let p = (x - v) * q0 - (x - w) * r
+            let q = 2.0 * (q0 - r)
+            let p2 = if q > 0.0 { -p } else { p }
+            let q2 = q.abs()
+            if p2.abs() < (0.5 * q2 * e).abs() && p2 > q2 * (a - x) && p2 < q2 * (b - x) {
+                d = p2 / q2
+                let u = x + d
+                if u - a < tol2 || b - u < tol2 { d = if m - x >= 0.0 { tol1 } else { -tol1 } }
+            } else {
+                e = if x >= m { a - x } else { b - x }
+                d = golden_ratio * e
+            }
+        } else {
+            e = if x >= m { a - x } else { b - x }
+            d = golden_ratio * e
+        }
+        let u = if d.abs() >= tol1 { x + d } else { x + if d >= 0.0 { tol1 } else { -tol1 } }
+        let fu = f(u)
+        if fu <= fx {
+            if u >= x { a = x } else { b = x }
+            v = w; fv = fw; w = x; fw = fx; x = u; fx = fu
+        } else {
+            if u < x { a = u } else { b = u }
+            if fu <= fw || w == x { v = w; fv = fw; w = u; fw = fu }
+            else if fu <= fv || v == x || v == w { v = u; fv = fu }
+        }
+    }
+    (x, fx)
+}
+
+pub fn minimize_scalar(a: f64, b: f64, f: f64 -> f64) -> (f64, f64) { brent(a, b, 1e-8, 200, f) }
+
+/// Secant / Newton without an analytic derivative (`scipy.optimize.newton` with `fprime=None`).
+pub fn newton_secant(x0: f64, x1: f64, tol: f64, max_iter: u64, f: f64 -> f64) -> f64 fails { Error } {
+    let a = x0
+    let b = x1
+    let fa = f(a)
+    let fb = f(b)
+    for _ in 0..max_iter {
+        if fb.abs() <= tol { return b }
+        if (fb - fa).abs() < 1e-18 { fail Error.Singular }
+        let next = b - fb * (b - a) / (fb - fa)
+        a = b; fa = fb; b = next; fb = f(b)
+        if (b - a).abs() <= tol { return b }
+    }
+    fail Error.NotConverged
+}
+
+/// Limited-memory BFGS with history `m` (`scipy.optimize.fmin_l_bfgs_b` / `minimize(method="L-BFGS-B")` without bounds).
+pub fn lbfgs(x0: [f64], gtol: f64, max_iter: u64, memory: u64, fg: [f64] -> (f64, Vec<f64>)) -> (Vec<f64>, f64) fails { Error } {
+    let n = x0.len()
+    need(n > 0 && memory > 0, "x0")?
+    let x = x0.to_vec()
+    let (fx, g) = fg(x)
+    let s_hist: Vec<Vec<f64>> = []
+    let y_hist: Vec<Vec<f64>> = []
+    let rho: Vec<f64> = []
+    for _ in 0..max_iter {
+        let gnorm: f64 = 0.0
+        for v in g { gnorm = std.f64.max(gnorm, v.abs()) }
+        if gnorm <= gtol { break }
+        let q = g.clone()
+        let alpha: Vec<f64> = [0.0 for _ in 0..s_hist.len()]
+        let k = s_hist.len()
+        let i = k
+        while i > 0 {
+            i -= 1
+            let dot: f64 = 0.0
+            for j in 0..n { dot += s_hist[i][j] * q[j] }
+            alpha[i] = rho[i] * dot
+            for j in 0..n { q[j] -= alpha[i] * y_hist[i][j] }
+        }
+        let scale = if k == 0 { 1.0 } else {
+            let sy: f64 = 0.0; let yy: f64 = 0.0
+            for j in 0..n { sy += s_hist[k - 1][j] * y_hist[k - 1][j]; yy += y_hist[k - 1][j] * y_hist[k - 1][j] }
+            if yy == 0.0 { 1.0 } else { sy / yy }
+        }
+        for j in 0..n { q[j] *= scale }
+        i = 0
+        while i < k {
+            let dot: f64 = 0.0
+            for j in 0..n { dot += y_hist[i][j] * q[j] }
+            let beta = rho[i] * dot
+            for j in 0..n { q[j] += s_hist[i][j] * (alpha[i] - beta) }
+            i += 1
+        }
+        let d: Vec<f64> = [-q[j] for j in 0..n]
+        let slope: f64 = 0.0
+        for j in 0..n { slope += g[j] * d[j] }
+        if slope >= 0.0 {
+            for j in 0..n { d[j] = -g[j] }
+            slope = 0.0
+            for j in 0..n { slope += g[j] * d[j] }
+            s_hist = []
+            y_hist = []
+            rho = []
+        }
+        let step: f64 = 1.0
+        let x_next = x.clone()
+        let f_next = fx
+        let g_next = g.clone()
+        for _ in 0u64..30 {
+            let trial: Vec<f64> = [x[j] + step * d[j] for j in 0..n]
+            let (ft, gt) = fg(trial)
+            if ft <= fx + 1e-4 * step * slope { x_next = move trial; f_next = ft; g_next = move gt; break }
+            step *= 0.5
+        }
+        let s: Vec<f64> = [x_next[j] - x[j] for j in 0..n]
+        let y: Vec<f64> = [g_next[j] - g[j] for j in 0..n]
+        let sy: f64 = 0.0
+        for j in 0..n { sy += s[j] * y[j] }
+        if sy > 1e-12 {
+            if s_hist.len() == memory { let _ = s_hist.remove(0) ?? []; let _ = y_hist.remove(0) ?? []; let _ = rho.remove(0) ?? 0.0 }
+            s_hist.push(s); y_hist.push(y); rho.push(1.0 / sy)
+        }
+        x = move x_next; fx = f_next; g = move g_next
+    }
+    (move x, fx)
+}
+
+pub struct LeastSquaresResult { pub x: Vec<f64>, pub cost: f64, pub success: bool }
+/// Levenberg-Marquardt nonlinear least squares for a residual vector (`scipy.optimize.least_squares`).
+pub fn least_squares(x0: [f64], max_iter: u64, residual: [f64] -> Vec<f64>) -> LeastSquaresResult fails { Error } {
+    let n = x0.len()
+    need(n > 0, "x0")?
+    let x = x0.to_vec()
+    let lam: f64 = 1e-3
+    let cost: f64 = 0.0
+    for _ in 0..max_iter {
+        let r = residual(x)
+        let m = r.len()
+        need(m > 0, "residual")?
+        cost = 0.0
+        for v in r { cost += v * v }
+        let jac: Vec<f64> = [0.0 for _ in 0..m * n]
+        for j in 0..n {
+            let xp = x.clone()
+            let h = 1e-6 * std.f64.max(1.0, xp[j].abs())
+            xp[j] += h
+            let rp = residual(xp)
+            same_len(rp.len(), m)?
+            for i in 0..m { jac[i * n + j] = (rp[i] - r[i]) / h }
+        }
+        let jtj: Vec<f64> = [0.0 for _ in 0..n * n]
+        let jtr: Vec<f64> = [0.0 for _ in 0..n]
+        for i in 0..m {
+            for a in 0..n {
+                jtr[a] -= jac[i * n + a] * r[i]
+                for b in 0..n { jtj[a * n + b] += jac[i * n + a] * jac[i * n + b] }
+            }
+        }
+        for j in 0..n { jtj[j * n + j] += lam * std.f64.max(1.0, jtj[j * n + j]) }
+        let step = solve_linear_dense(move jtj, n, move jtr)?
+        let trial: Vec<f64> = [x[j] + step[j] for j in 0..n]
+        let rt = residual(trial)
+        let new_cost: f64 = 0.0
+        for v in rt { new_cost += v * v }
+        if new_cost < cost {
+            x = move trial; cost = new_cost; lam = std.f64.max(lam * 0.3, 1e-12)
+            let sn: f64 = 0.0
+            for v in step { sn = std.f64.max(sn, v.abs()) }
+            if sn < 1e-8 { return LeastSquaresResult { x: move x, cost, success: true } }
+        } else {
+            lam *= 5.0
+            if lam > 1e12 { break }
+        }
+    }
+    LeastSquaresResult { x: move x, cost, success: cost < 1e-12 }
+}
+
+/// Non-negative least squares `min ||A x - b||` with `x >= 0` (Lawson-Hanson).
+pub fn nnls(a: arr.Array<f64>, b: [f64], max_iter: u64 = 200) -> Vec<f64> fails { Error, arr.Error } {
+    let sh = a.shape()
+    need(sh.len() == 2 && sh[0] == b.len(), "a")?
+    let m = sh[0]
+    let n = sh[1]
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    let passive: Vec<bool> = [false for _ in 0..n]
+    let w: Vec<f64> = [0.0 for _ in 0..n]
+    for _ in 0..max_iter {
+        let ax: Vec<f64> = [0.0 for _ in 0..m]
+        for i in 0..m { for j in 0..n { ax[i] += a.values()[i * n + j] * x[j] } }
+        for j in 0..n {
+            w[j] = 0.0
+            for i in 0..m { w[j] += a.values()[i * n + j] * (b[i] - ax[i]) }
+        }
+        let best = 0
+        let found = false
+        for j in 0..n {
+            if !passive[j] && w[j] > 1e-12 && (!found || w[j] > w[best]) { best = j; found = true }
+        }
+        if !found { break }
+        passive[best] = true
+        loop {
+            let cols: Vec<u64> = [j for j in 0..n if passive[j]]
+            let k = cols.len()
+            let ata: Vec<f64> = [0.0 for _ in 0..k * k]
+            let atb: Vec<f64> = [0.0 for _ in 0..k]
+            for p in 0..k {
+                for i in 0..m { atb[p] += a.values()[i * n + cols[p]] * b[i] }
+                for q in 0..k { for i in 0..m { ata[p * k + q] += a.values()[i * n + cols[p]] * a.values()[i * n + cols[q]] } }
+            }
+            let z = solve_linear_dense(move ata, k, move atb)?
+            let ok = true
+            for p in 0..k { if z[p] <= 0.0 { ok = false } }
+            if ok {
+                for j in 0..n { x[j] = 0.0 }
+                for p in 0..k { x[cols[p]] = z[p] }
+                break
+            }
+            let alpha = 1.0
+            for p in 0..k {
+                if z[p] <= 0.0 {
+                    let t = x[cols[p]] / (x[cols[p]] - z[p])
+                    if t < alpha { alpha = t }
+                }
+            }
+            for p in 0..k { x[cols[p]] += alpha * (z[p] - x[cols[p]]) }
+            for p in 0..k { if x[cols[p]] <= 1e-14 { x[cols[p]] = 0.0; passive[cols[p]] = false } }
+        }
+    }
+    move x
+}
+
+/// Hungarian algorithm for the square linear assignment problem. Returns column index for each row.
+pub fn linear_sum_assignment(cost: arr.Array<f64>) -> Vec<u64> fails { Error } {
+    let sh = cost.shape()
+    need(sh.len() == 2 && sh[0] == sh[1] && sh[0] > 0, "cost")?
+    let n = sh[0]
+    let a = cost.values().to_vec()
+    let u: Vec<f64> = [0.0 for _ in 0..n + 1]
+    let v: Vec<f64> = [0.0 for _ in 0..n + 1]
+    let p: Vec<u64> = [0 for _ in 0..n + 1]
+    let way: Vec<u64> = [0 for _ in 0..n + 1]
+    for i in 1..n + 1 {
+        p[0] = i
+        let j0: u64 = 0
+        let minv: Vec<f64> = [std.f64.INFINITY for _ in 0..n + 1]
+        let used: Vec<bool> = [false for _ in 0..n + 1]
+        loop {
+            used[j0] = true
+            let i0 = p[j0]
+            let delta = std.f64.INFINITY
+            let j1: u64 = 0
+            for j in 1..n + 1 {
+                if used[j] { continue }
+                let cur = a[(i0 - 1) * n + (j - 1)] - u[i0] - v[j]
+                if cur < minv[j] { minv[j] = cur; way[j] = j0 }
+                if minv[j] < delta { delta = minv[j]; j1 = j }
+            }
+            for j in 0..n + 1 {
+                if used[j] { u[p[j]] += delta; v[j] -= delta } else { minv[j] -= delta }
+            }
+            j0 = j1
+            if p[j0] == 0 { break }
+        }
+        loop {
+            let j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0 { break }
+        }
+    }
+    let ans: Vec<u64> = [0 for _ in 0..n]
+    for j in 1..n + 1 { if p[j] != 0 { ans[p[j] - 1] = j - 1 } }
+    move ans
 }

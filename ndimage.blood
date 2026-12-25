@@ -175,3 +175,118 @@ pub fn median_filter2d(img: arr.Array<f64>, size: u64, mode: Boundary = .Reflect
     }
     arr.from_vec(out, sh)?
 }
+
+fn rank_filter2d(img: arr.Array<f64>, size: u64, mode: Boundary, take_max: bool) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2 && size > 0, "img")?
+    let rows = sh[0]; let cols = sh[1]
+    let half = (size / 2).to_i64()
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            let best = if take_max { -std.f64.INFINITY } else { std.f64.INFINITY }
+            for dr in 0..size {
+                for dc in 0..size {
+                    let sr = sample_index(r.to_i64() + dr.to_i64() - half, rows, mode)
+                    let sc = sample_index(c.to_i64() + dc.to_i64() - half, cols, mode)
+                    let v = match (sr, sc) { (.Some(rr), .Some(cc)) => src[rr * cols + cc], _ => 0.0 }
+                    best = if take_max { std.f64.max(best, v) } else { std.f64.min(best, v) }
+                }
+            }
+            out[r * cols + c] = best
+        }
+    }
+    arr.from_vec(out, sh)?
+}
+pub fn maximum_filter2d(img: arr.Array<f64>, size: u64, mode: Boundary = .Reflect) -> arr.Array<f64> fails { Error, arr.Error } {
+    rank_filter2d(img, size, mode, true)?
+}
+pub fn minimum_filter2d(img: arr.Array<f64>, size: u64, mode: Boundary = .Reflect) -> arr.Array<f64> fails { Error, arr.Error } {
+    rank_filter2d(img, size, mode, false)?
+}
+
+/// Laplace filter with the 3x3 kernel of `scipy.ndimage.laplace`.
+pub fn laplace(img: arr.Array<f64>, mode: Boundary = .Reflect) -> arr.Array<f64> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    let rows = sh[0]; let cols = sh[1]
+    let src = img.values()
+    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            let acc: f64 = 0.0
+            let coords: [(i64, i64, f64)] = [(-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0), (0, 0, -4.0)]
+            for (dr, dc, w) in coords {
+                let sr = sample_index(r.to_i64() + dr, rows, mode)
+                let sc = sample_index(c.to_i64() + dc, cols, mode)
+                let v = match (sr, sc) { (.Some(rr), .Some(cc)) => src[rr * cols + cc], _ => 0.0 }
+                acc += w * v
+            }
+            out[r * cols + c] = acc
+        }
+    }
+    arr.from_vec(out, sh)?
+}
+
+/// Binary erosion with a square structuring element of odd `size`.
+pub fn binary_erosion(img: arr.Array<bool>, size: u64 = 3) -> arr.Array<bool> fails { Error, arr.Error } {
+    morph(img, size, true)?
+}
+pub fn binary_dilation(img: arr.Array<bool>, size: u64 = 3) -> arr.Array<bool> fails { Error, arr.Error } {
+    morph(img, size, false)?
+}
+fn morph(img: arr.Array<bool>, size: u64, erode: bool) -> arr.Array<bool> fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2 && size > 0, "img")?
+    let rows = sh[0]; let cols = sh[1]
+    let half = (size / 2).to_i64()
+    let src = img.values()
+    let out: Vec<bool> = [false for _ in 0..rows * cols]
+    for r in 0..rows {
+        for c in 0..cols {
+            let hit = erode
+            for dr in 0..size {
+                for dc in 0..size {
+                    let sr = sample_index(r.to_i64() + dr.to_i64() - half, rows, .Zero)
+                    let sc = sample_index(c.to_i64() + dc.to_i64() - half, cols, .Zero)
+                    let v = match (sr, sc) { (.Some(rr), .Some(cc)) => src[rr * cols + cc], _ => false }
+                    if erode { if !v { hit = false } } else if v { hit = true }
+                }
+            }
+            out[r * cols + c] = hit
+        }
+    }
+    arr.from_vec(out, sh)?
+}
+
+/// Label 4-connected components of a boolean image. Labels start at 1.
+pub fn label(img: arr.Array<bool>) -> (arr.Array<i64>, u64) fails { Error, arr.Error } {
+    let sh = img.shape().to_vec()
+    need(sh.len() == 2, "img")?
+    let rows = sh[0]; let cols = sh[1]
+    let src = img.values()
+    let lab: Vec<i64> = [0 for _ in 0..rows * cols]
+    let n: u64 = 0
+    for r in 0..rows {
+        for c in 0..cols {
+            if !src[r * cols + c] || lab[r * cols + c] != 0 { continue }
+            n += 1
+            let stack: Vec<(u64, u64)> = [(r, c)]
+            lab[r * cols + c] = n.to_i64()
+            while !stack.is_empty() {
+                let (rr, cc) = stack[stack.len() - 1]
+                let _ = stack.pop() ?? (0, 0)
+                let neigh: [(i64, i64)] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                for (dr, dc) in neigh {
+                    let nr = rr.to_i64() + dr
+                    let nc = cc.to_i64() + dc
+                    if nr < 0 || nc < 0 || nr >= rows.to_i64() || nc >= cols.to_i64() { continue }
+                    let at = nr.to_u64() * cols + nc.to_u64()
+                    if src[at] && lab[at] == 0 { lab[at] = n.to_i64(); stack.push((nr.to_u64(), nc.to_u64())) }
+                }
+            }
+        }
+    }
+    (arr.from_vec(lab, sh)?, n)
+}

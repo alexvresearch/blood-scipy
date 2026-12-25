@@ -244,3 +244,103 @@ pub fn welch(x: [f64], fs: f64 = 1.0, nperseg: u64 = 256) -> (Vec<f64>, Vec<f64>
     let out_psd: Vec<f64> = [p / nseg.to_f64() for p in psd]
     (move freqs, move out_psd)
 }
+
+/// DFT sample frequencies (`scipy.fft.fftfreq`).
+pub fn fftfreq(n: u64, d: f64 = 1.0) -> Vec<f64> {
+    let out: Vec<f64> = [0.0 for _ in 0..n]
+    let pos = (n + 1) / 2
+    for i in 0..n {
+        out[i] = if i < pos { i.to_f64() } else { i.to_f64() - n.to_f64() } / (n.to_f64() * d)
+    }
+    move out
+}
+pub fn rfftfreq(n: u64, d: f64 = 1.0) -> Vec<f64> {
+    [i.to_f64() / (n.to_f64() * d) for i in 0..n / 2 + 1]
+}
+pub fn fftshift(x: [Complex]) -> Vec<Complex> {
+    let n = x.len()
+    let mid = (n + 1) / 2
+    let out: Vec<Complex> = []
+    for i in 0..n { out.push(x[(i + mid) % n]) }
+    move out
+}
+pub fn ifftshift(x: [Complex]) -> Vec<Complex> {
+    let n = x.len()
+    let mid = n / 2
+    let out: Vec<Complex> = []
+    for i in 0..n { out.push(x[(i + mid) % n]) }
+    move out
+}
+
+/// Subtract the mean (`type = constant`) or a least-squares line (`type = linear`).
+pub fn detrend(x: [f64], linear: bool = false) -> Vec<f64> fails { Error } {
+    need(!x.is_empty(), "x")?
+    if !linear {
+        let m: f64 = 0.0
+        for v in x { m += v }
+        m /= x.len().to_f64()
+        return [v - m for v in x]
+    }
+    let n = x.len().to_f64()
+    let sx: f64 = 0.0; let sy: f64 = 0.0; let sxx: f64 = 0.0; let sxy: f64 = 0.0
+    for i in 0..x.len() {
+        let t = i.to_f64()
+        sx += t; sy += x[i]; sxx += t * t; sxy += t * x[i]
+    }
+    let den = n * sxx - sx * sx
+    let slope = if den == 0.0 { 0.0 } else { (n * sxy - sx * sy) / den }
+    let intercept = (sy - slope * sx) / n
+    [x[i] - (intercept + slope * i.to_f64()) for i in 0..x.len()]
+}
+
+/// Analytic signal via FFT (`scipy.signal.hilbert`), returning the complex series.
+pub fn hilbert(x: [f64]) -> Vec<Complex> {
+    let n = x.len()
+    if n == 0 { return [] }
+    let spec = rfft(x)
+    if n % 2 == 0 {
+        for k in 1..n / 2 { spec[k] = Complex { re: 2.0 * spec[k].re, im: 2.0 * spec[k].im } }
+        for k in n / 2 + 1..n { spec[k] = Complex { re: 0.0, im: 0.0 } }
+    } else {
+        for k in 1..(n + 1) / 2 { spec[k] = Complex { re: 2.0 * spec[k].re, im: 2.0 * spec[k].im } }
+        for k in (n + 1) / 2..n { spec[k] = Complex { re: 0.0, im: 0.0 } }
+    }
+    ifft(spec)
+}
+
+/// Direct-form II transposed IIR filter (`scipy.signal.lfilter`).
+pub fn lfilter(b: [f64], a: [f64], x: [f64]) -> Vec<f64> fails { Error } {
+    need(!b.is_empty() && !a.is_empty() && a[0] != 0.0, "a")?
+    let n = std.num.max(a.len(), b.len())
+    let bb: Vec<f64> = [if i < b.len() { b[i] / a[0] } else { 0.0 } for i in 0..n]
+    let aa: Vec<f64> = [if i < a.len() { a[i] / a[0] } else { 0.0 } for i in 0..n]
+    let z: Vec<f64> = [0.0 for _ in 0..n]
+    let y: Vec<f64> = [0.0 for _ in 0..x.len()]
+    for i in 0..x.len() {
+        y[i] = bb[0] * x[i] + if n > 1 { z[0] } else { 0.0 }
+        if n > 1 {
+            for k in 1..n - 1 { z[k - 1] = bb[k] * x[i] + z[k] - aa[k] * y[i] }
+            z[n - 2] = bb[n - 1] * x[i] - aa[n - 1] * y[i]
+        }
+    }
+    move y
+}
+
+/// Periodogram with a rectangular window (`scipy.signal.periodogram`).
+pub fn periodogram(x: [f64], fs: f64 = 1.0) -> (Vec<f64>, Vec<f64>) fails { Error } {
+    need(!x.is_empty() && fs > 0.0, "x")?
+    let n = x.len()
+    let mean: f64 = 0.0
+    for v in x { mean += v }
+    mean /= n.to_f64()
+    let centered: Vec<f64> = [v - mean for v in x]
+    let spec = rfft(centered)
+    let nfreqs = n / 2 + 1
+    let scale = 1.0 / (fs * n.to_f64())
+    let psd: Vec<f64> = [0.0 for _ in 0..nfreqs]
+    for k in 0..nfreqs {
+        let p = (spec[k].re * spec[k].re + spec[k].im * spec[k].im) * scale
+        psd[k] = if k == 0 || (n % 2 == 0 && k == n / 2) { p } else { 2.0 * p }
+    }
+    (rfftfreq(n, 1.0 / fs), move psd)
+}

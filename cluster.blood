@@ -1,0 +1,113 @@
+/// `scipy.cluster`: vector quantization, k-means and hierarchical linkage.
+namespace sci
+
+/// Assign each observation to the nearest code (`scipy.cluster.vq.vq`).
+pub fn vq(obs: arr.Array<f64>, codes: arr.Array<f64>) -> (Vec<u64>, Vec<f64>) fails { Error } {
+    let so = obs.shape(); let sc = codes.shape()
+    need(so.len() == 2 && sc.len() == 2 && so[1] == sc[1] && sc[0] > 0, "obs")?
+    let idx: Vec<u64> = []
+    let dist: Vec<f64> = []
+    for i in 0..so[0] {
+        let best: u64 = 0
+        let best_d = std.f64.INFINITY
+        for k in 0..sc[0] {
+            let s: f64 = 0.0
+            for c in 0..so[1] {
+                let d = obs.values()[i * so[1] + c] - codes.values()[k * so[1] + c]
+                s += d * d
+            }
+            if s < best_d { best_d = s; best = k }
+        }
+        idx.push(best)
+        dist.push(best_d.sqrt())
+    }
+    (move idx, move dist)
+}
+
+/// k-means with given initial codes, returning `(centroids, distortion)`.
+pub fn kmeans(obs: arr.Array<f64>, init: arr.Array<f64>, max_iter: u64 = 20) -> (arr.Array<f64>, f64) fails { Error } {
+    let codes = init.values().to_vec()
+    let k = init.shape()[0]
+    let d = init.shape()[1]
+    for _ in 0..max_iter {
+        let current = try { arr.from_vec(codes.clone(), [k, d])? } catch { _ => fail Error.BadArgument { name: "init" } }
+        let (idx, _) = vq(obs, current)?
+        let next: Vec<f64> = [0.0 for _ in 0..k * d]
+        let counts: Vec<u64> = [0 for _ in 0..k]
+        for i in 0..obs.shape()[0] {
+            counts[idx[i]] += 1
+            for c in 0..d { next[idx[i] * d + c] += obs.values()[i * d + c] }
+        }
+        let moved = false
+        for j in 0..k {
+            if counts[j] == 0 { continue }
+            for c in 0..d {
+                let v = next[j * d + c] / counts[j].to_f64()
+                if (v - codes[j * d + c]).abs() > 1e-12 { moved = true }
+                codes[j * d + c] = v
+            }
+        }
+        if !moved { break }
+    }
+    let final_codes = try { arr.from_vec(codes, [k, d])? } catch { _ => fail Error.BadArgument { name: "init" } }
+    let (_, dist) = vq(obs, final_codes)?
+    let acc: f64 = 0.0
+    for v in dist { acc += v }
+    (final_codes, acc / dist.len().to_f64())
+}
+
+/// Single-linkage hierarchical clustering. Returns the SciPy linkage matrix of shape `(n-1) x 4`.
+pub fn linkage_single(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    linkage(obs, false)?
+}
+/// Complete-linkage hierarchical clustering.
+pub fn linkage_complete(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
+    linkage(obs, true)?
+}
+
+fn linkage(obs: arr.Array<f64>, complete: bool) -> arr.Array<f64> fails { Error } {
+    let sh = obs.shape()
+    need(sh.len() == 2 && sh[0] >= 2, "obs")?
+    let n = sh[0]
+    let dist = squareform(pdist_euclidean(obs)?, n)?
+    let point = dist.values()
+    let members: Vec<Vec<u64>> = [[i] for i in 0..n]
+    let active: Vec<bool> = [true for _ in 0..2 * n]
+    let size: Vec<u64> = [1 for _ in 0..n]
+    for _ in n..2 * n { size.push(0) }
+    let out: Vec<f64> = []
+    for step in 0..n - 1 {
+        let best = std.f64.INFINITY
+        let ia: u64 = 0
+        let ib: u64 = 0
+        for i in 0..n + step {
+            if !active[i] { continue }
+            for j in i + 1..n + step {
+                if !active[j] { continue }
+                let dij = cluster_pair(point, n, members[i], members[j], complete)
+                if dij < best { best = dij; ia = i; ib = j }
+            }
+        }
+        if ia > ib { let t = ia; ia = ib; ib = t }
+        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push((size[ia] + size[ib]).to_f64())
+        active[ia] = false; active[ib] = false
+        let nid = n + step
+        let merged = members[ia].clone()
+        for p in members[ib] { merged.push(p) }
+        members.push(move merged)
+        active[nid] = true
+        size[nid] = size[ia] + size[ib]
+    }
+    try { arr.from_vec(move out, [n - 1, 4])? } catch { _ => fail Error.BadArgument { name: "obs" } }
+}
+
+fn cluster_pair(point: [f64], n: u64, a: [u64], b: [u64], complete: bool) -> f64 {
+    let best = if complete { 0.0 } else { std.f64.INFINITY }
+    for i in a {
+        for j in b {
+            let d = point[i * n + j]
+            if complete { best = std.f64.max(best, d) } else { best = std.f64.min(best, d) }
+        }
+    }
+    best
+}

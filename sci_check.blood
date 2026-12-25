@@ -1,0 +1,244 @@
+namespace sci
+
+@derive(Copy, std.Eq)
+enum Verdict { Same, Different, Unknown }
+
+fn parse_nums(s: str) -> Vec<f64> fails { std.Malformed } {
+    if s.is_empty() { return [] }
+    [real(x)? for x in std.text.split(s, " ")]
+}
+fn real(s: str) -> f64 fails { std.Malformed } {
+    match s { "nan" => std.f64.NAN, "inf" => std.f64.INFINITY, "-inf" => -std.f64.INFINITY, _ => std.num.parse_f64(s)? }
+}
+fn same_numbers(want: [f64], got: [f64], tol: f64) -> bool {
+    if want.len() != got.len() { return false }
+    let top: f64 = 0.0
+    for w in want { if w.abs() > top && w.abs() < std.f64.INFINITY { top = w.abs() } }
+    for i in 0..want.len() {
+        let w = want[i]
+        let g = got[i]
+        if w == g || (w != w && g != g) { continue }
+        if !((w - g).abs() <= tol * std.f64.min(top, std.f64.max(1.0, w.abs())) + 1e-300) { return false }
+    }
+    true
+}
+
+fn grid(flat: [f64], rows: u64, cols: u64) -> arr.Array<f64> fails { Error } {
+    try { arr.from_vec<f64>(flat.to_vec(), [rows, cols])? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}
+
+fn check_case(line: str) -> Verdict fails { std.Malformed, Error } {
+    let part = std.text.split(line, "\t")
+    let op = part[0]
+    let p = std.text.split(part[1], "|")
+    let chunks = std.text.split(part[2], ";")
+    let arrs: Vec<Vec<f64>> = [parse_nums(s)? for s in chunks]
+    let want = parse_nums(part[3])?
+    let tol = real(part[4])?
+    let a = if arrs.is_empty() { [] } else { arrs[0] }
+    let got: Vec<f64> = match op {
+        "gamma" => [gamma(a[0])],
+        "lgamma" => [lgamma(a[0])],
+        "gammaln" => [gammaln(a[0])],
+        "digamma" => [digamma(a[0])],
+        "beta" => [beta(a[0], a[1])],
+        "betainc" => [betainc(a[0], a[1], a[2])],
+        "gammainc" => [gammainc(a[0], a[1])],
+        "gammaincc" => [gammaincc(a[0], a[1])],
+        "erf" => [erf(a[0])],
+        "erfc" => [erfc(a[0])],
+        "erfinv" => [erfinv(a[0])],
+        "erfcinv" => [erfcinv(a[0])],
+        "i0" => [i0(a[0])],
+        "i1" => [i1(a[0])],
+        "j0" => [j0(a[0])],
+        "j1" => [j1(a[0])],
+        "expit" => [expit(a[0])],
+        "logit" => [logit(a[0])],
+        "sinc" => [sinc(a[0])],
+        "log1p" => [log1p(a[0])],
+        "expm1" => [expm1(a[0])],
+        "ndtr" => [ndtr(a[0])],
+        "ndtri" => [ndtri(a[0])],
+        "polygamma" => [polygamma(real(p[0])?.to_u64(), a[0])],
+        "gammaincinv" => [gammaincinv(a[0], a[1])],
+        "betaincinv" => [betaincinv(a[0], a[1], a[2])],
+        "zeta" => [zeta(a[0])],
+        "dawsn" => [dawsn(a[0])],
+        "ellipk" => [ellipk(a[0])],
+        "ellipe" => [ellipe(a[0])],
+        "y0" => [y0(a[0])],
+        "y1" => [y1(a[0])],
+        "k0" => [k0(a[0])],
+        "k1" => [k1(a[0])],
+        "lambertw" => [lambertw(a[0])],
+        "poch" => [poch(a[0], a[1])],
+        "factorial2" => [factorial2(a[0].to_i64())],
+        "xlogy" => [xlogy(a[0], a[1])],
+        "logsumexp" => [logsumexp(a)?],
+        "softmax" => softmax(a)?,
+        "log_softmax" => log_softmax(a)?,
+        "norm_pdf" => [norm_pdf(a[0])],
+        "norm_cdf" => [norm_cdf(a[0])],
+        "norm_ppf" => [norm_ppf(a[0])],
+        "t_cdf" => [t_cdf(a[0], a[1])],
+        "t_pdf" => [t_pdf(a[0], a[1])],
+        "chi2_cdf" => [chi2_cdf(a[0], a[1])],
+        "chi2_pdf" => [chi2_pdf(a[0], a[1])],
+        "chi2_ppf" => [chi2_ppf(a[0], a[1])],
+        "gamma_cdf" => [gamma_cdf(a[0], a[1])],
+        "expon_cdf" => [expon_cdf(a[0])],
+        "cauchy_cdf" => [cauchy_cdf(a[0])],
+        "laplace_cdf" => [laplace_cdf(a[0])],
+        "logistic_cdf" => [logistic_cdf(a[0])],
+        "poisson_cdf" => [poisson_cdf(real(p[0])?.to_u64(), a[0])],
+        "ttest_1samp" => { let (t, pv) = ttest_1samp(a, real(p[0])?)?; [t, pv] }
+        "ttest_ind" => { let (t, pv) = ttest_ind(a, arrs[1], p[0] == "1")?; [t, pv] }
+        "ttest_rel" => { let (t, pv) = ttest_rel(a, arrs[1])?; [t, pv] }
+        "pearsonr" => { let (r, pv) = pearsonr(a, arrs[1])?; [r, pv] }
+        "spearmanr" => { let (r, pv) = spearmanr(a, arrs[1])?; [r, pv] }
+        "skew" => [skew(a)?],
+        "kurtosis" => [kurtosis(a)?],
+        "iqr" => [iqr(a)?],
+        "gmean" => [gmean(a)?],
+        "hmean" => [hmean(a)?],
+        "entropy" => [entropy(a)?],
+        "zscore" => zscore(a)?,
+        "sem" => [sem(a)?],
+        "moment" => [moment(a, real(p[0])?.to_u64())?],
+        "trim_mean" => [trim_mean(a, real(p[0])?)?],
+        "chisquare" => { let (st, pv) = chisquare(a, arrs[1])?; [st, pv] }
+        "mannwhitneyu" => { let (u, pv) = mannwhitneyu(a, arrs[1])?; [u, pv] }
+        "ranksums" => { let (z, pv) = ranksums(a, arrs[1])?; [z, pv] }
+        "ks_2samp" => { let (d, _) = ks_2samp(a, arrs[1])?; [d] }
+        "linregress" => { let r = linregress(a, arrs[1])?; [r.slope, r.intercept, r.rvalue, r.pvalue, r.stderr] }
+        "f_oneway" => {
+            let groups: Vec<Vec<f64>> = [a[0..8].to_vec(), a[8..16].to_vec(), a[16..24].to_vec()]
+            let (f, pv) = f_oneway(groups)?;
+            [f, pv]
+        }
+        "euclidean" => [euclidean(a, arrs[1])?],
+        "sqeuclidean" => [sqeuclidean(a, arrs[1])?],
+        "cityblock" => [cityblock(a, arrs[1])?],
+        "chebyshev" => [chebyshev(a, arrs[1])?],
+        "cosine_dist" => [cosine_dist(a, arrs[1])?],
+        "minkowski" => [minkowski(a, arrs[1], real(p[0])?)?],
+        "canberra" => [canberra(a, arrs[1])?],
+        "braycurtis" => [braycurtis(a, arrs[1])?],
+        "correlation_dist" => [correlation_dist(a, arrs[1])?],
+        "pdist_euclidean" => pdist_euclidean(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?,
+        "cubic_spline" => { let cs = CubicSpline.fit(a, arrs[1])?; [cs.eval(q) for q in arrs[2]] }
+        "pchip" => { let pc = Pchip.fit(a, arrs[1])?; [pc.eval(q) for q in arrs[2]] }
+        "akima" => { let ak = Akima.fit(a, arrs[1])?; [ak.eval(q) for q in arrs[2]] }
+        "trapezoid" => [trapezoid(a, arrs[1])?],
+        "simpson_x" => [simpson_x(a, arrs[1])?],
+        "cumulative_trapezoid" => cumulative_trapezoid(a, arrs[1])?,
+        "rfft" => {
+            let out: Vec<f64> = []
+            for c in rfft(a) { out.push(c.re); out.push(c.im) }
+            move out
+        }
+        "fftfreq" => fftfreq(real(p[0])?.to_u64(), real(p[1])?),
+        "rfftfreq" => rfftfreq(real(p[0])?.to_u64(), real(p[1])?),
+        "hilbert_abs" => { let h = hilbert(a); [(c.re * c.re + c.im * c.im).sqrt() for c in h] }
+        "detrend" => detrend(a, true)?,
+        "periodogram" => {
+            let (f, pxx) = periodogram(a, real(p[0])?)?
+            let out = f.clone()
+            for v in pxx { out.push(v) }
+            move out
+        }
+        "lfilter" => lfilter(a, arrs[1], arrs[2])?,
+        "convolve" => convolve(a, arrs[1], match p[0] { "same" => .Same, "valid" => .Valid, _ => .Full })?,
+        "correlate" => correlate(a, arrs[1], match p[0] { "same" => .Same, "valid" => .Valid, _ => .Full })?,
+        "hann" => hann(real(p[0])?.to_u64()),
+        "hamming" => hamming(real(p[0])?.to_u64()),
+        "blackman" => blackman(real(p[0])?.to_u64()),
+        "bartlett" => bartlett(real(p[0])?.to_u64()),
+        "kaiser" => kaiser(real(p[0])?.to_u64(), real(p[1])?),
+        "linprog" => {
+            let m = real(p[0])?.to_u64()
+            let n = real(p[1])?.to_u64()
+            let res = linprog(a, grid(arrs[1], m, n)?, arrs[2])?
+            if !res.success { return .Different }
+            for j in 0..n { if res.x[j] < -tol { return .Different } }
+            for i in 0..m {
+                let lhs: f64 = 0.0
+                for j in 0..n { lhs += arrs[1][i * n + j] * res.x[j] }
+                if lhs > arrs[2][i] + tol { return .Different }
+            }
+            return if (res.fun - want[want.len() - 1]).abs() <= tol { .Same } else { .Different }
+        }
+        "savgol_coeffs" => {
+            try { savgol_coeffs(real(p[0])?.to_u64(), real(p[1])?.to_u64(), real(p[2])?.to_u64())? } catch { _ => fail Error.BadArgument { name: "savgol" } }
+        }
+        "savgol_filter" => {
+            try { savgol_filter(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())? } catch { _ => fail Error.BadArgument { name: "savgol" } }
+        }
+        "gaussian_filter1d" => gaussian_filter1d(a, real(p[0])?)?,
+        "median_filter1d" => median_filter1d(a, real(p[0])?.to_u64())?,
+        "gaussian_filter2d" => {
+            try { gaussian_filter2d(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "uniform_filter2d" => {
+            try { uniform_filter2d(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "sobel_x" => {
+            try { sobel_x(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, .Nearest)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "sobel_y" => {
+            try { sobel_y(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, .Nearest)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "median_filter2d" => {
+            try { median_filter2d(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64())?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "maximum_filter2d" => {
+            try { maximum_filter2d(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64(), .Nearest)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "minimum_filter2d" => {
+            try { minimum_filter2d(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, real(p[2])?.to_u64(), .Nearest)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "laplace" => {
+            try { laplace(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?, .Nearest)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "img" } }
+        }
+        "kendalltau" => { let (t, _) = kendalltau(a, arrs[1])?; [t] }
+        "ks_1samp" => { let (d, _) = ks_1samp(a) { z => norm_cdf(z) }?; [d] }
+        "welch" => {
+            let (f, pxx) = welch(a, real(p[0])?, real(p[1])?.to_u64())?
+            let out = f.clone()
+            for v in pxx { out.push(v) }
+            move out
+        }
+        "spsolve" => {
+            let n = real(p[0])?.to_u64()
+            let m = CsrMatrix.from_dense(grid(a, n, n)?)?
+            try { spsolve(m, arrs[1])? } catch { _ => fail Error.BadArgument { name: "spsolve" } }
+        }
+        "solve_triangular" => {
+            let n = real(p[0])?.to_u64()
+            solve_triangular(grid(a, n, n)?, arrs[1], p[1] == "1")?
+        }
+        "expm" => {
+            let n = real(p[0])?.to_u64()
+            try { expm(grid(a, n, n)?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "expm" } }
+        }
+        "linear_sum_assignment" => {
+            let n = real(p[0])?.to_u64()
+            [c.to_f64() for c in linear_sum_assignment(grid(a, n, n)?)?]
+        }
+        "vq" => {
+            let rows = real(p[0])?.to_u64(); let d = real(p[1])?.to_u64(); let k = real(p[2])?.to_u64()
+            let (idx, dist) = vq(grid(a, rows, d)?, grid(arrs[1], k, d)?)?
+            let out: Vec<f64> = [i.to_f64() for i in idx]
+            for v in dist { out.push(v) }
+            move out
+        }
+        "linkage_single" => {
+            try { linkage_single(grid(a, real(p[0])?.to_u64(), real(p[1])?.to_u64())?)?.values().to_vec() } catch { _ => fail Error.BadArgument { name: "obs" } }
+        }
+        "speed_of_light" => [speed_of_light],
+        "pi" => [pi],
+        _ => return .Unknown,
+    }
+    if same_numbers(want, got, tol) { .Same } else { .Different }
+}

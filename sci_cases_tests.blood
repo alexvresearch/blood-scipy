@@ -1,0 +1,26 @@
+namespace sci
+
+test "every recorded SciPy result is reproduced" {
+    provide { std.sys.Host } {
+        let text = try { std.sys.Fs.read_text("blood-scipy/cases/scipy_cases.txt")? } catch { _ => std.sys.Fs.read_text("cases/scipy_cases.txt")? }
+        let same: u64 = 0
+        let bad: u64 = 0
+        for line in std.text.split(text, "\n") {
+            if line.is_empty() { continue }
+            match check_case(line)? {
+                .Same => same += 1,
+                .Different => {
+                    bad += 1
+                    if bad <= 8 { std.sys.Stdio.write_out("DIFFERENT\t$line\n")? }
+
+                },
+                .Unknown => {
+                    bad += 1
+                    if bad <= 8 { std.sys.Stdio.write_out("UNKNOWN\t$line\n")? }
+                },
+            }
+        }
+        if bad > 0 { std.sys.Stdio.write_out("$same same, $bad different\n")? }
+        assert bad == 0 && same > 1226
+    }
+}

@@ -149,3 +149,112 @@ pub fn cg(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec
     }
     move x
 }
+
+pub fn CsrMatrix.eye(n: u64) -> CsrMatrix {
+    CsrMatrix { rows: n, cols: n, indptr: [i for i in 0..n + 1], indices: [i for i in 0..n], data: [1.0 for _ in 0..n] }
+}
+
+pub fn CsrMatrix.add(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } {
+    same_len(a.rows, b.rows)?
+    same_len(a.cols, b.cols)?
+    let dense = a.to_dense()?.values().to_vec()
+    let other = b.to_dense()?
+    for i in 0..dense.len() { dense[i] += other.values()[i] }
+    try { CsrMatrix.from_dense(arr.from_vec(move dense, [a.rows, a.cols])?)? } catch { _ => fail Error.BadArgument { name: "shape" } }
+}
+
+/// Sparse direct solve by densifying, then Gaussian elimination (`scipy.sparse.linalg.spsolve` for moderate n).
+pub fn spsolve(a: CsrMatrix, b: [f64]) -> Vec<f64> fails { Error, arr.Error } {
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    arr.solve(a.to_dense()?, arr.from_vec(b.to_vec(), [b.len()])?)?.values().to_vec()
+}
+
+/// Jacobi iteration for diagonally dominant sparse systems.
+pub fn jacobi(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    for _ in 0..max_iter {
+        let next = x.clone()
+        let delta: f64 = 0.0
+        for i in 0..n {
+            let diag = 0.0
+            let s = 0.0
+            for p in a.indptr[i]..a.indptr[i + 1] {
+                if a.indices[p] == i { diag = a.data[p] } else { s += a.data[p] * x[a.indices[p]] }
+            }
+            if diag == 0.0 { fail Error.Singular }
+            next[i] = (b[i] - s) / diag
+            delta = std.f64.max(delta, (next[i] - x[i]).abs())
+        }
+        x = move next
+        if delta <= tol { return move x }
+    }
+    move x
+}
+
+/// Restarted GMRES(m) for square sparse systems.
+pub fn gmres(a: CsrMatrix, b: [f64], tol: f64 = 1e-8, restart: u64 = 20, max_iter: u64 = 200) -> Vec<f64> fails { Error } {
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    for _ in 0..max_iter {
+        let ax = a.matvec(x)?
+        let r: Vec<f64> = [b[i] - ax[i] for i in 0..n]
+        let beta: f64 = 0.0
+        for v in r { beta += v * v }
+        beta = beta.sqrt()
+        if beta <= tol { return move x }
+        let m = std.num.min(restart, n)
+        let v: Vec<Vec<f64>> = [[r[i] / beta for i in 0..n]]
+        let h: Vec<f64> = [0.0 for _ in 0..(m + 1) * m]
+        let cs: Vec<f64> = [0.0 for _ in 0..m]
+        let sn: Vec<f64> = [0.0 for _ in 0..m]
+        let g: Vec<f64> = [0.0 for _ in 0..m + 1]
+        g[0] = beta
+        let used = m
+        for j in 0..m {
+            let w = a.matvec(v[j])?
+            for i in 0..j + 1 {
+                let hij: f64 = 0.0
+                for t in 0..n { hij += w[t] * v[i][t] }
+                h[i * m + j] = hij
+                for t in 0..n { w[t] -= hij * v[i][t] }
+            }
+            let hn: f64 = 0.0
+            for t in 0..n { hn += w[t] * w[t] }
+            hn = hn.sqrt()
+            h[(j + 1) * m + j] = hn
+            if hn > 1e-16 { v.push([w[t] / hn for t in 0..n]) }
+            for i in 0..j {
+                let temp = cs[i] * h[i * m + j] + sn[i] * h[(i + 1) * m + j]
+                h[(i + 1) * m + j] = -sn[i] * h[i * m + j] + cs[i] * h[(i + 1) * m + j]
+                h[i * m + j] = temp
+            }
+            let den = (h[j * m + j] * h[j * m + j] + h[(j + 1) * m + j] * h[(j + 1) * m + j]).sqrt()
+            cs[j] = if den == 0.0 { 1.0 } else { h[j * m + j] / den }
+            sn[j] = if den == 0.0 { 0.0 } else { h[(j + 1) * m + j] / den }
+            h[j * m + j] = cs[j] * h[j * m + j] + sn[j] * h[(j + 1) * m + j]
+            h[(j + 1) * m + j] = 0.0
+            let temp = cs[j] * g[j]
+            g[j + 1] = -sn[j] * g[j]
+            g[j] = temp
+            if g[j + 1].abs() <= tol { used = j + 1; break }
+        }
+        let y: Vec<f64> = [0.0 for _ in 0..used]
+        let i = used
+        while i > 0 {
+            i -= 1
+            let s = g[i]
+            for k in i + 1..used { s -= h[i * m + k] * y[k] }
+            if h[i * m + i] == 0.0 { fail Error.Singular }
+            y[i] = s / h[i * m + i]
+        }
+        for j in 0..used { for t in 0..n { x[t] += y[j] * v[j][t] } }
+        if g[used].abs() <= tol { return move x }
+    }
+    move x
+}

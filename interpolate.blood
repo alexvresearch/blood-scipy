@@ -141,3 +141,61 @@ pub fn Pchip.eval(p: Pchip, q: f64) -> f64 {
     let h11 = t3 - t2
     h00 * p.ys[i] + h10 * h * p.slopes[i] + h01 * p.ys[i + 1] + h11 * h * p.slopes[i + 1]
 }
+
+/// 1-D interpolator object (`scipy.interpolate.interp1d`).
+pub struct Interp1d { pub xs: Vec<f64>, pub ys: Vec<f64>, pub nearest: bool }
+pub fn Interp1d.fit(xs: [f64], ys: [f64], nearest: bool = false) -> Interp1d fails { Error } {
+    same_len(xs.len(), ys.len())?
+    need(xs.len() >= 2, "xs")?
+    Interp1d { xs: xs.to_vec(), ys: ys.to_vec(), nearest }
+}
+pub fn Interp1d.eval(s: Interp1d, q: f64) -> f64 fails { Error } {
+    if s.nearest { interp1d_nearest(s.xs, s.ys, q)? } else { interp1d_linear(s.xs, s.ys, q)? }
+}
+
+/// Akima 1-D interpolator (`scipy.interpolate.Akima1DInterpolator`).
+pub struct Akima { pub xs: Vec<f64>, pub ys: Vec<f64>, pub slopes: Vec<f64> }
+pub fn Akima.fit(xs: [f64], ys: [f64]) -> Akima fails { Error } {
+    let n = xs.len()
+    same_len(n, ys.len())?
+    need(n >= 5, "xs")?
+    for i in 1..n { need(xs[i] > xs[i - 1], "xs")? }
+    let m: Vec<f64> = [(ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]) for i in 0..n - 1]
+    let mm: Vec<f64> = [0.0 for _ in 0..n + 3]
+    mm[0] = 3.0 * m[0] - 2.0 * m[1]
+    mm[1] = 2.0 * m[0] - m[1]
+    for i in 0..n - 1 { mm[i + 2] = m[i] }
+    mm[n + 1] = 2.0 * m[n - 2] - m[n - 3]
+    mm[n + 2] = 3.0 * m[n - 2] - 2.0 * m[n - 3]
+    let d: Vec<f64> = [0.0 for _ in 0..n]
+    for i in 0..n {
+        let w1 = (mm[i + 3] - mm[i + 2]).abs()
+        let w2 = (mm[i + 1] - mm[i]).abs()
+        d[i] = if w1 + w2 == 0.0 { 0.5 * (mm[i + 1] + mm[i + 2]) } else { (w1 * mm[i + 1] + w2 * mm[i + 2]) / (w1 + w2) }
+    }
+    Akima { xs: xs.to_vec(), ys: ys.to_vec(), slopes: move d }
+}
+pub fn Akima.eval(s: Akima, q: f64) -> f64 {
+    Pchip.eval(Pchip { xs: s.xs.clone(), ys: s.ys.clone(), slopes: s.slopes.clone() }, q)
+}
+
+/// Bilinear interpolant on a regular 2-D grid (`scipy.interpolate.RegularGridInterpolator`).
+pub struct RegularGridInterpolator {
+    pub x: Vec<f64>, pub y: Vec<f64>, pub z: Vec<f64>, pub nx: u64, pub ny: u64,
+}
+pub fn RegularGridInterpolator.fit(x: [f64], y: [f64], z: arr.Array<f64>) -> RegularGridInterpolator fails { Error } {
+    let sh = z.shape()
+    need(sh.len() == 2 && sh[0] == x.len() && sh[1] == y.len() && x.len() >= 2 && y.len() >= 2, "z")?
+    RegularGridInterpolator { x: x.to_vec(), y: y.to_vec(), z: z.values().to_vec(), nx: sh[0], ny: sh[1] }
+}
+pub fn RegularGridInterpolator.eval(g: RegularGridInterpolator, px: f64, py: f64) -> f64 {
+    let i = find_seg(g.x, px)
+    let j = find_seg(g.y, py)
+    let tx = (px - g.x[i]) / (g.x[i + 1] - g.x[i])
+    let ty = (py - g.y[j]) / (g.y[j + 1] - g.y[j])
+    let z00 = g.z[i * g.ny + j]
+    let z01 = g.z[i * g.ny + j + 1]
+    let z10 = g.z[(i + 1) * g.ny + j]
+    let z11 = g.z[(i + 1) * g.ny + j + 1]
+    (1.0 - tx) * ((1.0 - ty) * z00 + ty * z01) + tx * ((1.0 - ty) * z10 + ty * z11)
+}

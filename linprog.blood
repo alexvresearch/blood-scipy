@@ -136,3 +136,52 @@ pub fn linprog(
     for j in 0..n { fun += c[j] * x[j] }
     LinprogResult { x: move x, fun, success: st2 == 0, status: st2, nit }
 }
+
+/// Linear program with finite lower bounds, optional upper bounds (`inf` means none),
+/// inequality constraints and equality constraints (`scipy.optimize.linprog`).
+pub fn linprog_bounded(
+    c: [f64],
+    a_ub: arr.Array<f64>, b_ub: [f64],
+    a_eq: arr.Array<f64>, b_eq: [f64],
+    lower: [f64], upper: [f64],
+    max_iter: u64 = 10000,
+) -> LinprogResult fails { Error } {
+    let n = c.len()
+    need(n > 0 && lower.len() == n && upper.len() == n, "c")?
+    let sub = a_ub.shape()
+    let seq = a_eq.shape()
+    need(sub.len() == 2 && sub[1] == n && b_ub.len() == sub[0], "a_ub")?
+    need(seq.len() == 2 && seq[1] == n && b_eq.len() == seq[0], "a_eq")?
+    for j in 0..n {
+        need(lower[j].is_finite(), "lower")?
+        need(upper[j] >= lower[j] || !upper[j].is_finite(), "upper")?
+    }
+    let rows_ub = sub[0] + 2 * seq[0] + n
+    let a: Vec<f64> = []
+    let b: Vec<f64> = []
+    let av = a_ub.values()
+    for i in 0..sub[0] {
+        let shift: f64 = 0.0
+        for j in 0..n { a.push(av[i * n + j]); shift += av[i * n + j] * lower[j] }
+        b.push(b_ub[i] - shift)
+    }
+    let ev = a_eq.values()
+    for i in 0..seq[0] {
+        let shift: f64 = 0.0
+        for j in 0..n { shift += ev[i * n + j] * lower[j] }
+        for j in 0..n { a.push(ev[i * n + j]) }
+        b.push(b_eq[i] - shift)
+        for j in 0..n { a.push(-ev[i * n + j]) }
+        b.push(-(b_eq[i] - shift))
+    }
+    for j in 0..n {
+        for k in 0..n { a.push(if k == j { 1.0 } else { 0.0 }) }
+        b.push(if upper[j].is_finite() { upper[j] - lower[j] } else { 1e300 })
+    }
+    let mat = try { arr.from_vec<f64>(move a, [rows_ub, n])? } catch { _ => fail Error.BadArgument { name: "a_ub" } }
+    let res = linprog(c, mat, b, max_iter)?
+    let x: Vec<f64> = [res.x[j] + lower[j] for j in 0..n]
+    let fun: f64 = 0.0
+    for j in 0..n { fun += c[j] * x[j] }
+    LinprogResult { x: move x, fun, success: res.success, status: res.status, nit: res.nit }
+}

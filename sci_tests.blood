@@ -183,3 +183,114 @@ test "linprog, savgol, welch, ndimage, ks_1samp and kendalltau" {
     let (taur, _) = kendalltau([1.0, 2.0, 3.0, 4.0], [40.0, 30.0, 20.0, 10.0])?
     assert close(taur, -1.0, 1e-12)
 }
+
+test "added special, stats, linalg and constants match SciPy" {
+    assert close(gammaln(4.5), 2.4537365708424423, 1e-12)
+    assert close(ndtr(1.5), 0.9331927987311419, 1e-12)
+    assert close(ndtri(0.95), 1.6448536269514722, 1e-9)
+    assert close(erfcinv(0.3), 0.7328690779592171, 1e-9)
+    assert close(polygamma(1, 2.5), 0.4903577561002349, 1e-8)
+    assert close(zeta(2.0), 1.6449340668482264, 1e-8)
+    assert close(dawsn(1.0), 0.5380795069127684, 1e-6)
+    assert close(ellipk(0.5), 1.8540746773013719, 1e-10)
+    assert close(ellipe(0.5), 1.3506438810476755, 1e-10)
+    assert close(y0(2.0), 0.5103756726497451, 1e-6)
+    assert close(y1(2.0), -0.10703243154093756, 1e-6)
+    assert close(k0(2.0), 0.1138938727495334, 1e-6)
+    assert close(k1(2.0), 0.13986588181652246, 1e-6)
+    assert close(lambertw(1.0), 0.5671432904097838, 1e-12)
+    assert close(gammaincinv(2.5, 0.7), 3.03221499207745, 1e-8)
+    assert close(betaincinv(2.0, 3.0, 0.4), 0.3291665033784079, 1e-8)
+    assert close(poch(2.5, 3.0), 39.375, 1e-8)
+    assert close(factorial2(7), 105.0, 1e-12)
+    assert close(expon_cdf(1.0), 0.6321205588285577, 1e-12)
+    assert close(t_pdf(0.0, 5.0), 0.3796066898224944, 1e-12)
+    assert close(chi2_ppf(0.95, 3.0), 7.814727903251179, 1e-6)
+    assert close(sem([1.0, 2.0, 3.0, 4.0, 5.0])?, 0.7071067811865476, 1e-12)
+    assert close(trim_mean([1.0, 2.0, 3.0, 4.0, 100.0], 0.2)?, 3.0, 1e-12)
+    let lr = linregress([1.0, 2.0, 3.0, 4.0], [2.0, 3.0, 5.0, 4.0])?
+    assert close(lr.slope, 0.8, 1e-12) && close(lr.intercept, 1.5, 1e-12) && close(lr.rvalue, 0.8, 1e-12)
+    let (tr, pr) = ttest_rel([1.0, 2.0, 3.0, 4.0], [2.0, 2.0, 4.0, 5.0])?
+    assert close(tr, -3.0, 1e-12) && close(pr, 0.05766888562243731, 1e-10)
+    let (fa, fp) = f_oneway([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 10.0]])?
+    assert close(fa, 20.846153846153854, 1e-10) && close(fp, 0.001991171830418581, 1e-10)
+    let (kd, _) = ks_2samp([1.0, 2.0, 3.0, 4.0], [2.0, 3.0, 4.0, 5.0])?
+    assert close(kd, 0.25, 1e-12)
+    let (rs, rp) = ranksums([1.0, 2.0, 3.0], [4.0, 5.0, 6.0])?
+    assert close(rs, -1.9639610121239315, 1e-10) && close(rp, 0.049534613435626706, 1e-8)
+    assert close(speed_of_light, 299792458.0, 0.0) && close(pi, 3.141592653589793, 0.0)
+    let tri = arr.from_vec<f64>([2.0, 0.0, 1.0, 3.0], [2, 2])?
+    let xs = solve_triangular(tri, [2.0, 5.0], true)?
+    assert close(xs[0], 1.0, 1e-12) && close(xs[1], 1.3333333333333333, 1e-12)
+    let rot = arr.from_vec<f64>([0.0, -1.0, 1.0, 0.0], [2, 2])?
+    let ex = expm(rot)?
+    assert close(ex.values()[0], 0.5403023058681397, 1e-10) && close(ex.values()[1], -0.8414709848078966, 1e-10)
+}
+
+test "added optimize, interpolate, integrate, signal, ndimage, spatial, sparse, cluster" {
+    let (xm, ym) = minimize_scalar(-2.0, 5.0) { x => (x - 1.5) * (x - 1.5) + 3.0 }
+    assert close(xm, 1.5, 1e-6) && close(ym, 3.0, 1e-10)
+    assert close(newton_secant(1.0, 2.0, 1e-12, 40) { x => x * x - 2.0 }?, 2.0f64.sqrt(), 1e-10)
+    let (lx, lf) = lbfgs([0.0, 0.0], 1e-10, 40, 6) { v =>
+        ((v[0] - 1.0) * (v[0] - 1.0) + (v[1] + 2.0) * (v[1] + 2.0), [2.0 * (v[0] - 1.0), 2.0 * (v[1] + 2.0)])
+    }?
+    assert close(lx[0], 1.0, 1e-8) && close(lx[1], -2.0, 1e-8) && lf < 1e-12
+    let ls = least_squares([0.0, 0.0], 40) { v => [v[0] - 1.0, v[1] + 2.0] }?
+    assert ls.success && close(ls.x[0], 1.0, 1e-6) && close(ls.x[1], -2.0, 1e-6)
+    let na = arr.from_vec<f64>([1.0, 0.0, 0.0, 1.0, 1.0, 1.0], [3, 2])?
+    let nx = nnls(na, [1.0, 2.0, 2.0])?
+    assert close(nx[0], 0.66666667, 1e-5) && close(nx[1], 1.66666667, 1e-5)
+    let cost = arr.from_vec<f64>([4.0, 1.0, 3.0, 2.0, 0.0, 5.0, 3.0, 2.0, 2.0], [3, 3])?
+    assert linear_sum_assignment(cost)? == [1, 0, 2]
+    let ak = Akima.fit([0.0, 1.0, 2.0, 3.0, 4.0, 5.0], [0.0, 1.0, 0.0, 1.0, 0.0, 1.0])?
+    assert close(ak.eval(2.5), 0.5, 1e-12)
+    let grid = RegularGridInterpolator.fit([0.0, 1.0], [0.0, 1.0], arr.from_vec<f64>([0.0, 1.0, 2.0, 3.0], [2, 2])?)?
+    assert close(grid.eval(0.5, 0.5), 1.5, 1e-12)
+    assert close(simpson_x([0.0, 1.0, 4.0, 9.0, 16.0], [0.0, 1.0, 2.0, 3.0, 4.0])?, 64.0 / 3.0, 1e-12)
+    assert cumulative_trapezoid([0.0, 1.0, 2.0], [0.0, 1.0, 2.0])? == [0.5, 2.0]
+    assert close(dblquad(0.0, 1.0, 0.0, 1.0, 1e-8) { x, y => x + y }, 1.0, 1e-6)
+    let freq = fftfreq(8, 0.1)
+    assert close(freq[1], 1.25, 1e-12) && close(freq[4], -5.0, 1e-12)
+    let tone: Vec<f64> = [(2.0 * std.f64.PI * i.to_f64() / 8.0).cos() for i in 0u64..8]
+    let analytic = hilbert(tone)
+    for c in analytic { assert close((c.re * c.re + c.im * c.im).sqrt(), 1.0, 1e-8) }
+    let filt = lfilter([1.0], [1.0, -0.5], [1.0, 0.0, 0.0, 0.0, 0.0])?
+    assert close(filt[1], 0.5, 1e-12) && close(filt[4], 0.0625, 1e-12)
+    let (pf, pp) = periodogram([1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0, 0.0], 8.0)?
+    assert close(pf[2], 2.0, 1e-12) && close(pp[2], 0.5, 1e-10)
+    let det = detrend([1.0, 2.0, 3.0, 4.0], true)?
+    for v in det { assert v.abs() < 1e-12 }
+    let ramp = arr.from_vec<f64>([0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0], [3, 3])?
+    let mx = maximum_filter2d(ramp, 3, .Nearest)?
+    assert close(mx.values()[4], 2.0, 1e-12)
+    let mask = arr.from_vec<bool>([true, true, false, false, true, false, false, false, true], [3, 3])?
+    let (_, nlab) = label(mask)?
+    assert nlab == 2
+    assert close(canberra([1.0, 2.0], [3.0, 4.0])?, 0.8333333333333333, 1e-12)
+    assert close(braycurtis([1.0, 2.0], [3.0, 4.0])?, 0.4, 1e-12)
+    assert close(correlation_dist([1.0, 2.0, 3.0], [1.0, 2.0, 4.0])?, 0.018019493938034148, 1e-10)
+    let pts = arr.from_vec<f64>([0.0, 0.0, 1.0, 0.0, 10.0, 10.0], [3, 2])?
+    let pd = pdist_euclidean(pts)?
+    assert pd.len() == 3 && close(pd[0], 1.0, 1e-12)
+    let dense = arr.from_vec<f64>([4.0, 1.0, 0.0, 1.0, 3.0, 0.0, 0.0, 0.0, 2.0], [3, 3])?
+    let csr = CsrMatrix.from_dense(dense)?
+    let sol = spsolve(csr, [1.0, 2.0, 6.0])?
+    assert close(sol[0], 1.0 / 11.0, 1e-9) && close(sol[2], 3.0, 1e-9)
+    let jx = jacobi(csr, [1.0, 2.0, 6.0])?
+    let jcheck = csr.matvec(jx)?
+    assert close(jcheck[2], 6.0, 1e-8)
+    let gx = gmres(csr, [1.0, 2.0, 6.0])?
+    let gcheck = csr.matvec(gx)?
+    assert close(gcheck[0], 1.0, 1e-6) && close(gcheck[1], 2.0, 1e-6)
+    let obs = arr.from_vec<f64>([0.0, 0.0, 1.0, 1.0, 2.0, 2.0], [3, 2])?
+    let codes = arr.from_vec<f64>([0.0, 0.0, 2.0, 2.0], [2, 2])?
+    let (idx, dist) = vq(obs, codes)?
+    assert idx == [0, 0, 1] && close(dist[1], 2.0f64.sqrt(), 1e-12)
+    let link_pts = arr.from_vec<f64>([0.0, 0.0, 0.0, 1.0, 3.0, 3.0, 3.0, 4.0], [4, 2])?
+    let link = linkage_single(link_pts)?
+    assert close(link.values()[2], 1.0, 1e-12) && close(link.values()[6], 1.0, 1e-12)
+    let empty_eq = arr.from_vec<f64>([], [0, 2])?
+    let bounds_a = arr.from_vec<f64>([1.0, 1.0], [1, 2])?
+    let lp = linprog_bounded([-1.0, -2.0], bounds_a, [4.0], empty_eq, [], [-1.0, 0.0], [2.0, 3.0])?
+    assert lp.success && close(lp.fun, -7.0, 1e-7)
+}

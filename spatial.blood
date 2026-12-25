@@ -214,3 +214,93 @@ priv fn ball_kd(tree: KDTree, node_id: u64, q: [f64], r2: f64, mut out: Vec<u64>
     ball_kd(tree, near, q, r2, mut out)
     if delta * delta <= r2 { ball_kd(tree, far, q, r2, mut out) }
 }
+
+pub fn correlation_dist(u: [f64], v: [f64]) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    need(!u.is_empty(), "u")?
+    let mu: f64 = 0.0; let mv: f64 = 0.0
+    for i in 0..u.len() { mu += u[i]; mv += v[i] }
+    mu /= u.len().to_f64(); mv /= v.len().to_f64()
+    let uc: Vec<f64> = [u[i] - mu for i in 0..u.len()]
+    let vc: Vec<f64> = [v[i] - mv for i in 0..v.len()]
+    cosine_dist(uc, vc)?
+}
+pub fn canberra(u: [f64], v: [f64]) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    let s: f64 = 0.0
+    for i in 0..u.len() {
+        let den = u[i].abs() + v[i].abs()
+        if den != 0.0 { s += (u[i] - v[i]).abs() / den }
+    }
+    s
+}
+pub fn braycurtis(u: [f64], v: [f64]) -> f64 fails { Error } {
+    same_len(u.len(), v.len())?
+    let num: f64 = 0.0; let den: f64 = 0.0
+    for i in 0..u.len() { num += (u[i] - v[i]).abs(); den += (u[i] + v[i]).abs() }
+    if den == 0.0 { 0.0 } else { num / den }
+}
+
+/// Condensed pairwise Euclidean distances (`scipy.spatial.distance.pdist`).
+pub fn pdist_euclidean(a: arr.Array<f64>) -> Vec<f64> fails { Error } {
+    let sh = a.shape()
+    if sh.len() != 2 { fail Error.BadArgument { name: "a" } }
+    let n = sh[0]; let d = sh[1]
+    let v = a.values()
+    let out: Vec<f64> = []
+    for i in 0..n {
+        for j in i + 1..n {
+            let s: f64 = 0.0
+            for c in 0..d { let diff = v[i * d + c] - v[j * d + c]; s += diff * diff }
+            out.push(s.sqrt())
+        }
+    }
+    move out
+}
+
+/// Expand a condensed distance vector to a square matrix (`scipy.spatial.distance.squareform`).
+pub fn squareform(condensed: [f64], n: u64) -> arr.Array<f64> fails { Error } {
+    need(condensed.len() == n * (n - 1) / 2, "condensed")?
+    let out: Vec<f64> = [0.0 for _ in 0..n * n]
+    let k: u64 = 0
+    for i in 0..n {
+        for j in i + 1..n {
+            out[i * n + j] = condensed[k]
+            out[j * n + i] = condensed[k]
+            k += 1
+        }
+    }
+    try { arr.from_vec<f64>(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "n" } }
+}
+
+/// `k` nearest neighbors, sorted by distance.
+pub fn KDTree.query_k(tree: KDTree, query: [f64], k: u64) -> (Vec<u64>, Vec<f64>) fails { Error } {
+    same_len(tree.d, query.len())?
+    need(k > 0 && k <= tree.n, "k")?
+    let best_i: Vec<u64> = []
+    let best_d: Vec<f64> = []
+    knn_kd(tree, tree.root, query, k, mut best_i, mut best_d)
+    let order = [i for i in 0..best_i.len()]
+    std.slice.sort_by(mut order) { a, b => if best_d[a] < best_d[b] { .Less } else if best_d[a] > best_d[b] { .Greater } else { best_i[a].cmp(best_i[b]) } }
+    ([best_i[i] for i in order], [best_d[i] for i in order])
+}
+priv fn knn_kd(tree: KDTree, node_id: u64, q: [f64], k: u64, mut best_i: Vec<u64>, mut best_d: Vec<f64>) {
+    if node_id == KD_NONE { return }
+    let n = tree.nodes[node_id]
+    let off = n.point_idx * tree.d
+    let d2: f64 = 0.0
+    for c in 0..tree.d { let diff = tree.data[off + c] - q[c]; d2 += diff * diff }
+    let dist = d2.sqrt()
+    if best_i.len() < k { best_i.push(n.point_idx); best_d.push(dist) }
+    else {
+        let worst: u64 = 0
+        for i in 1..k { if best_d[i] > best_d[worst] { worst = i } }
+        if dist < best_d[worst] { best_i[worst] = n.point_idx; best_d[worst] = dist }
+    }
+    let delta = q[n.axis] - tree.data[off + n.axis]
+    let near = if delta <= 0.0 { n.left } else { n.right }
+    let far = if delta <= 0.0 { n.right } else { n.left }
+    knn_kd(tree, near, q, k, mut best_i, mut best_d)
+    let worst = if best_d.is_empty() { std.f64.INFINITY } else { let w = best_d[0]; for v in best_d { w = std.f64.max(w, v) }; w }
+    if best_i.len() < k || delta.abs() < worst { knn_kd(tree, far, q, k, mut best_i, mut best_d) }
+}
