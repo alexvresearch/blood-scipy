@@ -1,7 +1,52 @@
 /// `scipy.linalg` wrappers over `arr` plus triangular solves and a scaling-and-squaring matrix exponential.
 namespace sci
 
-pub fn linalg_solve(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr.solve(a, b)? }
+/// Solve `a x = b` by Gaussian elimination with partial pivoting.
+pub fn linalg_solve(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } {
+    let ash = a.shape().to_vec()
+    if ash.len() != 2 || ash[0] != ash[1] { fail arr.Error.ShapeMismatch { left: ash.clone(), right: b.shape().to_vec() } }
+    let n = ash[0]
+    let bsh = b.shape().to_vec()
+    if bsh.is_empty() || bsh.len() > 2 || bsh[0] != n { fail arr.Error.ShapeMismatch { left: ash.clone(), right: bsh.clone() } }
+    let cols = if bsh.len() == 2 { bsh[1] } else { 1 }
+    let m = a.values().to_vec()
+    let x = b.values().to_vec()
+    for k in 0..n {
+        let piv = k
+        for i in k + 1..n { if m[i * n + k].abs() > m[piv * n + k].abs() { piv = i } }
+        if m[piv * n + k] == 0.0 { fail arr.Error.Singular }
+        if piv != k {
+            for j in 0..n {
+                let t = m[k * n + j]
+                m[k * n + j] = m[piv * n + j]
+                m[piv * n + j] = t
+            }
+            for j in 0..cols {
+                let t = x[k * cols + j]
+                x[k * cols + j] = x[piv * cols + j]
+                x[piv * cols + j] = t
+            }
+        }
+        let pivot = m[k * n + k]
+        for i in k + 1..n {
+            let r = m[i * n + k] / pivot
+            for j in k + 1..n { m[i * n + j] -= r * m[k * n + j] }
+            for j in 0..cols { x[i * cols + j] -= r * x[k * cols + j] }
+        }
+    }
+    let back = n
+    while back > 0 {
+        back -= 1
+        let i = back
+        let diag = m[i * n + i]
+        for col in 0..cols {
+            let s = x[i * cols + col]
+            for k in i + 1..n { s -= m[i * n + k] * x[k * cols + col] }
+            x[i * cols + col] = s / diag
+        }
+    }
+    arr.from_vec(move x, bsh)?
+}
 pub fn linalg_inv(a: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr.inv(a)? }
 pub fn linalg_det(a: arr.Array<f64>) -> f64 fails { arr.Error } { arr.det(a)? }
 pub fn linalg_qr(a: arr.Array<f64>) -> (arr.Array<f64>, arr.Array<f64>) fails { arr.Error } { arr.qr(a)? }

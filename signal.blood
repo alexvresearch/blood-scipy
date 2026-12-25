@@ -27,8 +27,36 @@ pub fn ifft(input: [Complex]) -> Vec<Complex> {
 
 /// Real-input FFT returning all `n` frequency bins.
 pub fn rfft(input: [f64]) -> Vec<Complex> {
+    let n = input.len()
+    if n >= 2 && (n & (n - 1)) == 0 { return rfft_pow2(input) }
     let cs: Vec<Complex> = [Complex { re: x, im: 0.0 } for x in input]
     fft(cs)
+}
+
+/// Pack even/odd samples into a half-length complex FFT, then unpack the full spectrum.
+priv fn rfft_pow2(input: [f64]) -> Vec<Complex> {
+    let n = input.len()
+    let n2 = n / 2
+    let packed: Vec<Complex> = [Complex { re: input[2 * i], im: input[2 * i + 1] } for i in 0..n2]
+    let spec = fft(packed)
+    let out: Vec<Complex> = [Complex { re: 0.0, im: 0.0 } for _ in 0..n]
+    out[0] = Complex { re: spec[0].re + spec[0].im, im: 0.0 }
+    out[n2] = Complex { re: spec[0].re - spec[0].im, im: 0.0 }
+    for k in 1..n2 {
+        let zk = spec[k]
+        let znk = Complex { re: spec[n2 - k].re, im: -spec[n2 - k].im }
+        let even = Complex { re: 0.5 * (zk.re + znk.re), im: 0.5 * (zk.im + znk.im) }
+        let dre = zk.re - znk.re
+        let dim = zk.im - znk.im
+        let odd = Complex { re: 0.5 * dim, im: -0.5 * dre }
+        let angle = -2.0 * std.f64.PI * k.to_f64() / n.to_f64()
+        let twiddle = Complex { re: angle.cos(), im: angle.sin() }
+        let mixed = c_mul(twiddle, odd)
+        let bin = Complex { re: even.re + mixed.re, im: even.im + mixed.im }
+        out[k] = bin
+        out[n - k] = Complex { re: bin.re, im: -bin.im }
+    }
+    move out
 }
 
 priv fn dft_raw(input: [Complex], inverse: bool) -> Vec<Complex> {
