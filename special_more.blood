@@ -31,7 +31,7 @@ pub fn boxcox1p(x: f64, lmbda: f64) -> f64 {
     if lmbda == 0.0 { lx } else { (lmbda * lx).expm1() / lmbda }
 }
 pub fn inv_boxcox(y: f64, lmbda: f64) -> f64 {
-    if lmbda == 0.0 { y.exp() } else { (lmbda * y + 1.0).pow(1.0 / lmbda) }
+    if lmbda == 0.0 { y.exp() } else { ((lmbda * y).log1p() / lmbda).exp() }
 }
 pub fn inv_boxcox1p(y: f64, lmbda: f64) -> f64 {
     if lmbda == 0.0 { y.expm1() } else { ((lmbda * y).log1p() / lmbda).expm1() }
@@ -167,7 +167,7 @@ pub fn ndtri_exp(y: f64) -> f64 {
     ndtri_exp_neg(y)
 }
 
-pub fn betaincc(a: f64, b: f64, x: f64) -> f64 { 1.0 - betainc(a, b, x) }
+pub fn betaincc(a: f64, b: f64, x: f64) -> f64 { betainc(b, a, 1.0 - x) }
 pub fn gammainccinv(a: f64, p: f64) -> f64 { gammaincinv(a, 1.0 - p) }
 pub fn i0e(x: f64) -> f64 {
     let ax = x.abs()

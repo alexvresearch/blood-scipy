@@ -302,7 +302,10 @@ pub fn j1(x: f64) -> f64 {
 // --- Logistic, Softmax, Combinatorics ---
 
 pub fn expit(x: f64) -> f64 { if x >= 0.0 { 1.0 / (1.0 + (-x).exp()) } else { let e = x.exp(); e / (1.0 + e) } }
-pub fn logit(p: f64) -> f64 { (p / (1.0 - p)).ln() }
+pub fn logit(p: f64) -> f64 {
+    if p < 0.0 || p > 1.0 { return std.f64.NAN }
+    p.ln() - (-p).log1p()
+}
 pub fn sinc(x: f64) -> f64 { if x == 0.0 { 1.0 } else { let px = std.f64.PI * x; px.sin() / px } }
 
 pub fn logsumexp(x: [f64]) -> f64 fails { Error } {
@@ -374,6 +377,7 @@ pub fn poch(z: f64, m: f64) -> f64 {
 pub fn erfcinv(y: f64) -> f64 {
     if y <= 0.0 { return if y == 0.0 { std.f64.INFINITY } else { std.f64.NAN } }
     if y >= 2.0 { return if y == 2.0 { -std.f64.INFINITY } else { std.f64.NAN } }
+    if y < 1e-4 { return -ndtri_exp((0.5 * y).ln()) * 0.7071067811865476 }
     erfinv(1.0 - y)
 }
 

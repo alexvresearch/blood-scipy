@@ -95,9 +95,29 @@ pub fn si(x: f64) -> f64 {
         }
         s
     } else {
-        let f = 1.0 / ax
-        let g = 1.0 / (ax * ax)
-        0.5 * std.f64.PI - f * ax.cos() * (1.0 - 2.0 * g + 24.0 * g * g) - g * ax.sin() * (1.0 - 6.0 * g)
+        let inv = 1.0 / ax
+        let inv2 = inv * inv
+        let fs = 1.0
+        let ft = 1.0
+        for k in 1u64..30 {
+            let nf = -ft * (2 * k - 1).to_f64() * (2 * k).to_f64() * inv2
+            if nf.abs() > ft.abs() { break }
+            ft = nf
+            fs += ft
+            if ft.abs() < 1e-17 { break }
+        }
+        let gs = 1.0
+        let gt = 1.0
+        for k in 1u64..30 {
+            let ng = -gt * (2 * k).to_f64() * (2 * k + 1).to_f64() * inv2
+            if ng.abs() > gt.abs() { break }
+            gt = ng
+            gs += gt
+            if gt.abs() < 1e-17 { break }
+        }
+        let f = fs * inv
+        let g = gs * inv2
+        0.5 * std.f64.PI - f * ax.cos() - g * ax.sin()
     }
     if x < 0.0 { -ans } else { ans }
 }
@@ -116,32 +136,106 @@ pub fn ci(x: f64) -> f64 {
         }
         return s
     }
-    let f = 1.0 / x
-    let g = 1.0 / (x * x)
-    f * x.sin() * (1.0 - 2.0 * g + 24.0 * g * g) - g * x.cos() * (1.0 - 6.0 * g)
+    let inv = 1.0 / x
+    let inv2 = inv * inv
+    let fs = 1.0
+    let ft = 1.0
+    for k in 1u64..30 {
+        let nf = -ft * (2 * k - 1).to_f64() * (2 * k).to_f64() * inv2
+        if nf.abs() > ft.abs() { break }
+        ft = nf
+        fs += ft
+        if ft.abs() < 1e-17 { break }
+    }
+    let gs = 1.0
+    let gt = 1.0
+    for k in 1u64..30 {
+        let ng = -gt * (2 * k).to_f64() * (2 * k + 1).to_f64() * inv2
+        if ng.abs() > gt.abs() { break }
+        gt = ng
+        gs += gt
+        if gt.abs() < 1e-17 { break }
+    }
+    let f = fs * inv
+    let g = gs * inv2
+    f * x.sin() - g * x.cos()
 }
 
 pub fn sici(x: f64) -> (f64, f64) { (si(x), ci(x.abs())) }
 
-/// Fresnel integrals `(S(x), C(x))` by Simpson quadrature of the defining integrals.
+/// Fresnel integrals `(S(x), C(x))` via power series, scaled Simpson, and asymptotic expansion.
 pub fn fresnel(x: f64) -> (f64, f64) {
     if x == 0.0 { return (0.0, 0.0) }
-    let ax = x.abs()
-    let n: u64 = 800
-    let h = ax / n.to_f64()
-    let s = 0.0
-    let c = 1.0
-    for i in 1..n {
-        let t = i.to_f64() * h
-        let ang = 0.5 * std.f64.PI * t * t
-        let w = if i % 2 == 0 { 2.0 } else { 4.0 }
-        s += w * ang.sin()
-        c += w * ang.cos()
+    if x.is_nan() { return (std.f64.NAN, std.f64.NAN) }
+    if x.is_infinite() {
+        let v: f64 = if x > 0.0 { 0.5 } else { -0.5 }
+        return (v, v)
     }
-    s += (0.5 * std.f64.PI * ax * ax).sin()
-    c += (0.5 * std.f64.PI * ax * ax).cos()
-    s = s * h / 3.0
-    c = c * h / 3.0
+    let ax = x.abs()
+    let s: f64 = 0.0
+    let c: f64 = 0.0
+    if ax <= 2.0 {
+        let z = 0.5 * std.f64.PI * ax * ax
+        let zz = z * z
+        let ct = ax
+        let st = ax * z
+        c = ct
+        s = st / 3.0
+        for n in 1u64..60 {
+            ct *= -zz / ((2 * n - 1).to_f64() * (2 * n).to_f64())
+            st *= -zz / ((2 * n).to_f64() * (2 * n + 1).to_f64())
+            let dc = ct / (4 * n + 1).to_f64()
+            let ds = st / (4 * n + 3).to_f64()
+            c += dc
+            s += ds
+            if dc.abs() < 1e-17 * c.abs() && ds.abs() < 1e-17 * s.abs() { break }
+        }
+    } else if ax < 5.0 {
+        let raw = (160.0 * ax * ax).ceil().to_u64()
+        let n = std.num.max(3000u64, raw + (raw % 2))
+        let h = ax / n.to_f64()
+        s = 0.0
+        c = 1.0
+        for i in 1..n {
+            let t = i.to_f64() * h
+            let ang = 0.5 * std.f64.PI * t * t
+            let w = if i % 2 == 0 { 2.0 } else { 4.0 }
+            s += w * ang.sin()
+            c += w * ang.cos()
+        }
+        let end_ang = 0.5 * std.f64.PI * ax * ax
+        s = (s + end_ang.sin()) * h / 3.0
+        c = (c + end_ang.cos()) * h / 3.0
+    } else {
+        let u = std.f64.PI * ax * ax
+        let inv_u = 1.0 / u
+        let inv_u2 = inv_u * inv_u
+        let fs = 1.0
+        let ft = 1.0
+        for k in 1u64..40 {
+            let nf = -ft * (4 * k - 3).to_f64() * (4 * k - 1).to_f64() * inv_u2
+            if nf.abs() > ft.abs() { break }
+            ft = nf
+            fs += ft
+            if ft.abs() < 1e-17 { break }
+        }
+        let gs = inv_u
+        let gt = inv_u
+        for k in 1u64..40 {
+            let ng = -gt * (4 * k - 1).to_f64() * (4 * k + 1).to_f64() * inv_u2
+            if ng.abs() > gt.abs() { break }
+            gt = ng
+            gs += gt
+            if gt.abs() < 1e-17 { break }
+        }
+        let f = fs / (std.f64.PI * ax)
+        let g = gs / (std.f64.PI * ax)
+        let ang = 0.5 * std.f64.PI * ax * ax
+        let sa = ang.sin()
+        let ca = ang.cos()
+        s = 0.5 - f * ca - g * sa
+        c = 0.5 + f * sa - g * ca
+    }
     if x < 0.0 { (-s, -c) } else { (s, c) }
 }
 

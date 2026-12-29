@@ -431,3 +431,23 @@ test "toeplitz levinson-durbin, large-n binomial, and relfreq" {
     assert rf.len() == 2 && close(rf[0], 0.4, 1e-12) && close(rf[1], 0.6, 1e-12)
 }
 
+test "fresnel, si/ci asymptotic, betaincc tail, erfcinv, logit, and inv_boxcox" {
+    let (s0, c0) = fresnel(0.5)
+    assert close(s0, 0.06473243286000013, 1e-12) && close(c0, 0.49234422587145144, 1e-12)
+    let (s1, c1) = fresnel(1.5)
+    assert close(s1, 0.6975049600820821, 1e-12) && close(c1, 0.44526117603980303, 1e-12)
+    let (s2, c2) = fresnel(3.0)
+    assert close(s2, 0.4963129989673836, 1e-10) && close(c2, 0.6057207892976862, 1e-10)
+    let (s3, c3) = fresnel(6.0)
+    assert close(s3, 0.446960761236915, 1e-12) && close(c3, 0.4995314678555027, 1e-12)
+    let (s4, c4) = fresnel(15.0)
+    assert close(s4, 0.49996997980971997, 1e-12) && close(c4, 0.5212205316743773, 1e-12)
+    assert close(si(40.0), 1.5869851193547846, 1e-12)
+    assert close(ci(40.0), 0.019020007896208772, 1e-12)
+    assert close(erfcinv(1e-12), 5.042029745639059, 1e-11)
+    assert close(logit(1.0 - 1e-12), 27.63102111592755, 1e-3)
+    assert close(inv_boxcox(1e-12, 1e-6), 1.000000000001, 1e-14)
+    assert close(betaincc(2.0, 50.0, 0.99), 5.05e-99, 1e-108)
+}
+
+
