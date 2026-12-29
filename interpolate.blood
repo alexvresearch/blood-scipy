@@ -129,17 +129,21 @@ priv fn pchip_end(h0: f64, h1: f64, d0: f64, d1: f64) -> f64 {
     slope
 }
 
-pub fn Pchip.eval(p: Pchip, q: f64) -> f64 {
-    let i = find_seg(p.xs, q)
-    let h = p.xs[i + 1] - p.xs[i]
-    let t = (q - p.xs[i]) / h
+priv fn hermite_eval(xs: [f64], ys: [f64], slopes: [f64], q: f64) -> f64 {
+    let i = find_seg(xs, q)
+    let h = xs[i + 1] - xs[i]
+    let t = (q - xs[i]) / h
     let t2 = t * t
     let t3 = t2 * t
     let h00 = 2.0 * t3 - 3.0 * t2 + 1.0
     let h10 = t3 - 2.0 * t2 + t
     let h01 = -2.0 * t3 + 3.0 * t2
     let h11 = t3 - t2
-    h00 * p.ys[i] + h10 * h * p.slopes[i] + h01 * p.ys[i + 1] + h11 * h * p.slopes[i + 1]
+    h00 * ys[i] + h10 * h * slopes[i] + h01 * ys[i + 1] + h11 * h * slopes[i + 1]
+}
+
+pub fn Pchip.eval(p: Pchip, q: f64) -> f64 {
+    hermite_eval(p.xs, p.ys, p.slopes, q)
 }
 
 /// 1-D interpolator object (`scipy.interpolate.interp1d`).
@@ -176,7 +180,7 @@ pub fn Akima.fit(xs: [f64], ys: [f64]) -> Akima fails { Error } {
     Akima { xs: xs.to_vec(), ys: ys.to_vec(), slopes: move d }
 }
 pub fn Akima.eval(s: Akima, q: f64) -> f64 {
-    Pchip.eval(Pchip { xs: s.xs.clone(), ys: s.ys.clone(), slopes: s.slopes.clone() }, q)
+    hermite_eval(s.xs, s.ys, s.slopes, q)
 }
 
 /// Bilinear interpolant on a regular 2-D grid (`scipy.interpolate.RegularGridInterpolator`).
@@ -193,9 +197,11 @@ pub fn RegularGridInterpolator.eval(g: RegularGridInterpolator, px: f64, py: f64
     let j = find_seg(g.y, py)
     let tx = (px - g.x[i]) / (g.x[i + 1] - g.x[i])
     let ty = (py - g.y[j]) / (g.y[j + 1] - g.y[j])
-    let z00 = g.z[i * g.ny + j]
-    let z01 = g.z[i * g.ny + j + 1]
-    let z10 = g.z[(i + 1) * g.ny + j]
-    let z11 = g.z[(i + 1) * g.ny + j + 1]
+    let r0 = i * g.ny + j
+    let r1 = r0 + g.ny
+    let z00 = g.z[r0]
+    let z01 = g.z[r0 + 1]
+    let z10 = g.z[r1]
+    let z11 = g.z[r1 + 1]
     (1.0 - tx) * ((1.0 - ty) * z00 + ty * z01) + tx * ((1.0 - ty) * z10 + ty * z11)
 }
