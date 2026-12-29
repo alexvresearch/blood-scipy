@@ -490,17 +490,25 @@ pub fn least_squares(x0: [f64], max_iter: u64, residual: [f64] -> Vec<f64>) -> L
             xp[j] += h
             let rp = residual(xp)
             same_len(rp.len(), m)?
-            for i in 0..m { jac[i * n + j] = (rp[i] - r[i]) / h }
+            let inv_h = 1.0 / h
+            for i in 0..m { jac[i * n + j] = (rp[i] - r[i]) * inv_h }
         }
         let jtj: Vec<f64> = [0.0 for _ in 0..n * n]
         let jtr: Vec<f64> = [0.0 for _ in 0..n]
         for i in 0..m {
+            let row = i * n
+            let ri = r[i]
             for a in 0..n {
-                jtr[a] -= jac[i * n + a] * r[i]
-                for b in 0..n { jtj[a * n + b] += jac[i * n + a] * jac[i * n + b] }
+                let ja = jac[row + a]
+                jtr[a] -= ja * ri
+                let arow = a * n
+                for b in 0..n { jtj[arow + b] += ja * jac[row + b] }
             }
         }
-        for j in 0..n { jtj[j * n + j] += lam * std.f64.max(1.0, jtj[j * n + j]) }
+        for j in 0..n {
+            let diag = j * n + j
+            jtj[diag] += lam * std.f64.max(1.0, jtj[diag])
+        }
         let step = solve_linear_dense(move jtj, n, move jtr)?
         let trial: Vec<f64> = [x[j] + step[j] for j in 0..n]
         let rt = residual(trial)
@@ -525,15 +533,23 @@ pub fn nnls(a: arr.Array<f64>, b: [f64], max_iter: u64 = 200) -> Vec<f64> fails 
     need(sh.len() == 2 && sh[0] == b.len(), "a")?
     let m = sh[0]
     let n = sh[1]
+    let av = a.values()
     let x: Vec<f64> = [0.0 for _ in 0..n]
     let passive: Vec<bool> = [false for _ in 0..n]
     let w: Vec<f64> = [0.0 for _ in 0..n]
     for _ in 0..max_iter {
         let ax: Vec<f64> = [0.0 for _ in 0..m]
-        for i in 0..m { for j in 0..n { ax[i] += a.values()[i * n + j] * x[j] } }
-        for j in 0..n {
-            w[j] = 0.0
-            for i in 0..m { w[j] += a.values()[i * n + j] * (b[i] - ax[i]) }
+        for i in 0..m {
+            let row = i * n
+            let acc: f64 = 0.0
+            for j in 0..n { acc += av[row + j] * x[j] }
+            ax[i] = acc
+        }
+        for j in 0..n { w[j] = 0.0 }
+        for i in 0..m {
+            let row = i * n
+            let res = b[i] - ax[i]
+            for j in 0..n { w[j] += av[row + j] * res }
         }
         let best = 0
         let found = false
@@ -547,13 +563,19 @@ pub fn nnls(a: arr.Array<f64>, b: [f64], max_iter: u64 = 200) -> Vec<f64> fails 
             let k = cols.len()
             let ata: Vec<f64> = [0.0 for _ in 0..k * k]
             let atb: Vec<f64> = [0.0 for _ in 0..k]
-            for p in 0..k {
-                for i in 0..m { atb[p] += a.values()[i * n + cols[p]] * b[i] }
-                for q in 0..k { for i in 0..m { ata[p * k + q] += a.values()[i * n + cols[p]] * a.values()[i * n + cols[q]] } }
+            for i in 0..m {
+                let row = i * n
+                let bi = b[i]
+                for p in 0..k {
+                    let aip = av[row + cols[p]]
+                    atb[p] += aip * bi
+                    let prow = p * k
+                    for q in 0..k { ata[prow + q] += aip * av[row + cols[q]] }
+                }
             }
             let z = solve_linear_dense(move ata, k, move atb)?
             let ok = true
-            for p in 0..k { if z[p] <= 0.0 { ok = false } }
+            for p in 0..k { if z[p] <= 0.0 { ok = false; break } }
             if ok {
                 for j in 0..n { x[j] = 0.0 }
                 for p in 0..k { x[cols[p]] = z[p] }
@@ -562,12 +584,16 @@ pub fn nnls(a: arr.Array<f64>, b: [f64], max_iter: u64 = 200) -> Vec<f64> fails 
             let alpha = 1.0
             for p in 0..k {
                 if z[p] <= 0.0 {
-                    let t = x[cols[p]] / (x[cols[p]] - z[p])
+                    let cp = cols[p]
+                    let t = x[cp] / (x[cp] - z[p])
                     if t < alpha { alpha = t }
                 }
             }
-            for p in 0..k { x[cols[p]] += alpha * (z[p] - x[cols[p]]) }
-            for p in 0..k { if x[cols[p]] <= 1e-14 { x[cols[p]] = 0.0; passive[cols[p]] = false } }
+            for p in 0..k {
+                let cp = cols[p]
+                x[cp] += alpha * (z[p] - x[cp])
+                if x[cp] <= 1e-14 { x[cp] = 0.0; passive[cp] = false }
+            }
         }
     }
     move x
@@ -591,11 +617,13 @@ pub fn linear_sum_assignment(cost: arr.Array<f64>) -> Vec<u64> fails { Error } {
         loop {
             used[j0] = true
             let i0 = p[j0]
+            let row = (i0 - 1) * n
+            let ui0 = u[i0]
             let delta = std.f64.INFINITY
             let j1: u64 = 0
             for j in 1..n + 1 {
                 if used[j] { continue }
-                let cur = a[(i0 - 1) * n + (j - 1)] - u[i0] - v[j]
+                let cur = a[row + (j - 1)] - ui0 - v[j]
                 if cur < minv[j] { minv[j] = cur; way[j] = j0 }
                 if minv[j] < delta { delta = minv[j]; j1 = j }
             }
