@@ -206,7 +206,7 @@ pub fn rayleigh_pdf(x: f64, scale: f64 = 1.0) -> f64 {
     if x < 0.0 { 0.0 } else { x / (scale * scale) * (-0.5 * (x / scale) * (x / scale)).exp() }
 }
 pub fn rayleigh_cdf(x: f64, scale: f64 = 1.0) -> f64 {
-    if x <= 0.0 { 0.0 } else { 1.0 - (-0.5 * (x / scale) * (x / scale)).exp() }
+    if x <= 0.0 { 0.0 } else { -(-0.5 * (x / scale) * (x / scale)).expm1() }
 }
 pub fn maxwell_pdf(x: f64) -> f64 {
     if x < 0.0 { 0.0 } else { (2.0 / std.f64.PI).sqrt() * x * x * (-0.5 * x * x).exp() }
@@ -215,11 +215,11 @@ pub fn maxwell_cdf(x: f64) -> f64 {
     if x <= 0.0 { 0.0 } else { gammainc(1.5, 0.5 * x * x) }
 }
 pub fn halfnorm_pdf(x: f64) -> f64 { if x < 0.0 { 0.0 } else { (2.0 / std.f64.PI).sqrt() * (-0.5 * x * x).exp() } }
-pub fn halfnorm_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { 2.0 * norm_cdf(x) - 1.0 } }
+pub fn halfnorm_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { (x / 2.0f64.sqrt()).erf() } }
 pub fn gumbel_r_pdf(x: f64) -> f64 { let z = (-x).exp(); z * (-z).exp() }
 pub fn gumbel_r_cdf(x: f64) -> f64 { (-(-x).exp()).exp() }
 pub fn pareto_pdf(x: f64, b: f64) -> f64 { if x < 1.0 { 0.0 } else { b / x.pow(b + 1.0) } }
-pub fn pareto_cdf(x: f64, b: f64) -> f64 { if x <= 1.0 { 0.0 } else { 1.0 - x.pow(-b) } }
+pub fn pareto_cdf(x: f64, b: f64) -> f64 { if x <= 1.0 { 0.0 } else { -(-b * x.ln()).expm1() } }
 pub fn expon_logpdf(x: f64) -> f64 { if x < 0.0 { -std.f64.INFINITY } else { -x } }
 pub fn chi2_sf(x: f64, df: f64) -> f64 { if x <= 0.0 { 1.0 } else { gammaincc(0.5 * df, 0.5 * x) } }
 pub fn norm_sf(x: f64) -> f64 { 0.5 * erfc(x / 2.0f64.sqrt()) }

@@ -190,22 +190,25 @@ pub fn expectile(x: [f64], alpha: f64 = 0.5) -> f64 fails { Error } {
 
 pub fn boxcox_llf(lmb: f64, x: [f64]) -> f64 fails { Error } {
     need(!x.is_empty(), "x")?
-    let y: Vec<f64> = [if lmb == 0.0 { v.ln() } else { (v.pow(lmb) - 1.0) / lmb } for v in x]
+    let slog: f64 = 0.0
+    let y: Vec<f64> = Vec.with_capacity<f64>(x.len())
+    for v in x {
+        need(v > 0.0, "x")?
+        slog += v.ln()
+        y.push(boxcox(v, lmb))
+    }
     let m = mean_f(y)
     let s: f64 = 0.0
     for v in y { s += (v - m) * (v - m) }
     let n = x.len().to_f64()
-    let ll = -0.5 * n * (s / n).ln()
-    let slog: f64 = 0.0
-    for v in x { need(v > 0.0, "x")?; slog += v.ln() }
-    ll + (lmb - 1.0) * slog
+    -0.5 * n * (s / n).ln() + (lmb - 1.0) * slog
 }
 
 pub fn boxcox_apply(x: [f64], lmb: f64) -> Vec<f64> fails { Error } {
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(x.len())
     for v in x {
         need(v > 0.0, "x")?
-        out.push(if lmb == 0.0 { v.ln() } else { (v.pow(lmb) - 1.0) / lmb })
+        out.push(boxcox(v, lmb))
     }
     move out
 }
@@ -215,9 +218,9 @@ pub fn yeojohnson(x: [f64], lmb: f64) -> Vec<f64> {
 }
 priv fn yeojohnson_one(x: f64, lmb: f64) -> f64 {
     if x >= 0.0 {
-        if lmb == 0.0 { (x + 1.0).ln() } else { ((x + 1.0).pow(lmb) - 1.0) / lmb }
+        boxcox1p(x, lmb)
     } else {
-        if lmb == 2.0 { -(-x + 1.0).ln() } else { -((-x + 1.0).pow(2.0 - lmb) - 1.0) / (2.0 - lmb) }
+        -boxcox1p(-x, 2.0 - lmb)
     }
 }
 

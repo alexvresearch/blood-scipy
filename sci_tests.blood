@@ -378,4 +378,12 @@ test "expn, log1mexp, and trigamma stay accurate" {
     assert close(trigamma(1.0), std.f64.PI * std.f64.PI / 6.0, 1e-12)
     assert close(trigamma(0.5), std.f64.PI * std.f64.PI / 2.0, 1e-12)
     assert close(trigamma(10.0), 0.10516633568170997, 1e-12)
+    assert close(halfnorm_cdf(1e-12), 1e-12 * (2.0 / std.f64.PI).sqrt(), 1e-22)
+    assert close(rayleigh_cdf(1e-8), 5.0e-17, 1e-27)
+    assert close(pareto_cdf(1.0 + 1e-10, 2.0), 2.0e-10, 1e-16)
+    let sig: Vec<Complex> = [Complex { re: (i.to_f64() * 0.17).sin(), im: (i.to_f64() * 0.11).cos() } for i in 0u64..97]
+    let back = ifft(fft(sig))
+    for i in 0u64..97 {
+        assert close(back[i].re, sig[i].re, 1e-10) && close(back[i].im, sig[i].im, 1e-10)
+    }
 }
