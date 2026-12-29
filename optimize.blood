@@ -135,7 +135,9 @@ pub fn nelder_mead(x0: [f64], tol: f64, max_iter: u64, f: [f64] -> f64) -> (Vec<
         for j in 0..n { xspan = std.f64.max(xspan, (simplex[n][j] - simplex[0][j]).abs()) }
         if spread <= tol && xspan <= tol { break }
         let cent: Vec<f64> = [0.0 for _ in 0..n]
-        for i in 0..n { for j in 0..n { cent[j] += simplex[i][j] / n.to_f64() } }
+        let inv_n = 1.0 / n.to_f64()
+        for i in 0..n { for j in 0..n { cent[j] += simplex[i][j] } }
+        for j in 0..n { cent[j] *= inv_n }
         let xr: Vec<f64> = [cent[j] + (cent[j] - simplex[n][j]) for j in 0..n]
         let fr = f(xr)
         if fr >= fvals[0] && fr < fvals[n - 1] {

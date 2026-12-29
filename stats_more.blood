@@ -26,22 +26,30 @@ pub fn wasserstein_distance(u: [f64], v: [f64]) -> f64 fails { Error } {
     need(!u.is_empty() && !v.is_empty(), "u")?
     let a = sorted_f(u)
     let b = sorted_f(v)
-    let all: Vec<f64> = []
-    for x in a { all.push(x) }
-    for x in b { all.push(x) }
-    std.slice.sort_by(mut all) { p, q => if p < q { .Less } else if p > q { .Greater } else { .Equal } }
+    let na = a.len()
+    let nb = b.len()
+    let inv_a = 1.0 / na.to_f64()
+    let inv_b = 1.0 / nb.to_f64()
     let acc: f64 = 0.0
-    let cdf_u: f64 = 0.0
-    let cdf_v: f64 = 0.0
-    let iu: u64 = 0
-    let iv: u64 = 0
-    for i in 0..all.len() - 1 {
-        let x = all[i]
-        while iu < a.len() && a[iu] <= x { iu += 1 }
-        while iv < b.len() && b[iv] <= x { iv += 1 }
-        cdf_u = iu.to_f64() / a.len().to_f64()
-        cdf_v = iv.to_f64() / b.len().to_f64()
-        acc += (cdf_u - cdf_v).abs() * (all[i + 1] - x)
+    let ia: u64 = 0
+    let ib: u64 = 0
+    let cur = std.f64.min(a[0], b[0])
+    while ia < na || ib < nb {
+        let nxt = if ia >= na {
+            b[ib]
+        } else if ib >= nb {
+            a[ia]
+        } else {
+            std.f64.min(a[ia], b[ib])
+        }
+        if nxt > cur {
+            let cdf_u = ia.to_f64() * inv_a
+            let cdf_v = ib.to_f64() * inv_b
+            acc += (cdf_u - cdf_v).abs() * (nxt - cur)
+            cur = nxt
+        }
+        while ia < na && a[ia] == nxt { ia += 1 }
+        while ib < nb && b[ib] == nxt { ib += 1 }
     }
     acc
 }
@@ -155,7 +163,16 @@ pub fn skewtest(x: [f64]) -> (f64, f64) fails { Error } {
     let delta = 1.0 / (0.5 * w2.ln()).sqrt()
     let alpha = (2.0 / (w2 - 1.0)).sqrt()
     let y2 = if y == 0.0 { 1.0 } else { y }
-    let z = delta * (y2 / alpha + ((y2 / alpha) * (y2 / alpha) + 1.0).sqrt()).ln()
+    let u = y2 / alpha
+    let au = u.abs()
+    let asinh_u = if au > 1e150 {
+        let s = au.ln() + 2.0f64.ln()
+        if u < 0.0 { -s } else { s }
+    } else {
+        let s = (au + (au * au) / (1.0 + (au * au + 1.0).sqrt())).log1p()
+        if u < 0.0 { -s } else { s }
+    }
+    let z = delta * asinh_u
     (z, 2.0 * norm_cdf(-z.abs()))
 }
 pub fn kurtosistest(x: [f64]) -> (f64, f64) fails { Error } {

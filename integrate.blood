@@ -100,17 +100,21 @@ pub fn solve_ivp_rk4(t0: f64, t1: f64, y0: [f64], steps: u64, f: (f64, [f64]) ->
     let d = y0.len()
     let t = t0
     let y = y0.to_vec()
-    let ts: Vec<f64> = [t]
-    let ys: Vec<Vec<f64>> = [y.clone()]
+    let ts: Vec<f64> = Vec.with_capacity<f64>(steps + 1)
+    let ys: Vec<Vec<f64>> = Vec.with_capacity<Vec<f64>>(steps + 1)
+    ts.push(t)
+    ys.push(y.clone())
+    let half_h = 0.5 * h
+    let h6 = h / 6.0
     for _ in 0..steps {
         let k1 = f(t, y)
-        let y2: Vec<f64> = [y[i] + 0.5 * h * k1[i] for i in 0..d]
-        let k2 = f(t + 0.5 * h, y2)
-        let y3: Vec<f64> = [y[i] + 0.5 * h * k2[i] for i in 0..d]
-        let k3 = f(t + 0.5 * h, y3)
+        let y2: Vec<f64> = [y[i] + half_h * k1[i] for i in 0..d]
+        let k2 = f(t + half_h, y2)
+        let y3: Vec<f64> = [y[i] + half_h * k2[i] for i in 0..d]
+        let k3 = f(t + half_h, y3)
         let y4: Vec<f64> = [y[i] + h * k3[i] for i in 0..d]
         let k4 = f(t + h, y4)
-        for i in 0..d { y[i] += h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) }
+        for i in 0..d { y[i] += h6 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) }
         t += h
         ts.push(t)
         ys.push(y.clone())
@@ -127,13 +131,13 @@ pub fn solve_ivp_rk45(
     let d = y0.len()
     let t = t0
     let y = y0.to_vec()
+    let k1 = f(t, y)
     let h = (t1 - t0) / 10.0
     let ts: Vec<f64> = [t]
     let ys: Vec<Vec<f64>> = [y.clone()]
     for _ in 0u64..10000 {
         if t >= t1 { break }
         if t + h > t1 { h = t1 - t }
-        let k1 = f(t, y)
         let y2: Vec<f64> = [y[i] + h * k1[i] / 5.0 for i in 0..d]
         let k2 = f(t + h / 5.0, y2)
         let y3: Vec<f64> = [y[i] + h * (3.0 * k1[i] + 9.0 * k2[i]) / 40.0 for i in 0..d]
@@ -156,6 +160,7 @@ pub fn solve_ivp_rk45(
         if err_norm <= 1.0 {
             t += h
             y = move y5
+            k1 = move k7
             ts.push(t)
             ys.push(y.clone())
         }
@@ -185,7 +190,7 @@ pub fn simpson_x(y: [f64], x: [f64]) -> f64 fails { Error } {
 pub fn cumulative_trapezoid(y: [f64], x: [f64]) -> Vec<f64> fails { Error } {
     same_len(y.len(), x.len())?
     need(y.len() >= 2, "y")?
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(y.len() - 1)
     let acc: f64 = 0.0
     for i in 1..y.len() {
         acc += 0.5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1])

@@ -41,11 +41,19 @@ pub fn rosen_hess(x: [f64]) -> arr.Array<f64> fails { Error } {
 }
 
 pub fn rosen_hess_prod(x: [f64], p: [f64]) -> Vec<f64> fails { Error } {
+    need(x.len() >= 2, "x")?
     same_len(x.len(), p.len())?
-    let h = rosen_hess(x)?
     let n = x.len()
     let out: Vec<f64> = [0.0 for _ in 0..n]
-    for i in 0..n { for j in 0..n { out[i] += h.values()[i * n + j] * p[j] } }
+    for i in 0..n {
+        if i + 1 < n {
+            let diag = 1200.0 * x[i] * x[i] - 400.0 * x[i + 1] + 2.0
+            let off = -400.0 * x[i]
+            out[i] += diag * p[i] + off * p[i + 1]
+            out[i + 1] += off * p[i]
+        }
+        if i > 0 { out[i] += 200.0 * p[i] }
+    }
     move out
 }
 

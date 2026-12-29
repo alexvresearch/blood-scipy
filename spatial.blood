@@ -42,11 +42,26 @@ pub fn minkowski(u: [f64], v: [f64], p: f64) -> f64 fails { Error } {
 
 pub fn cosine_dist(u: [f64], v: [f64]) -> f64 fails { Error } {
     same_len(u.len(), v.len())?
+    let max_u: f64 = 0.0
+    let max_v: f64 = 0.0
+    for i in 0..u.len() {
+        max_u = std.f64.max(max_u, u[i].abs())
+        max_v = std.f64.max(max_v, v[i].abs())
+    }
+    if max_u == 0.0 || max_v == 0.0 { return std.f64.NAN }
+    let inv_u = 1.0 / max_u
+    let inv_v = 1.0 / max_v
     let uv: f64 = 0.0
     let uu: f64 = 0.0
     let vv: f64 = 0.0
-    for i in 0..u.len() { uv += u[i] * v[i]; uu += u[i] * u[i]; vv += v[i] * v[i] }
-    1.0 - uv / (uu * vv).sqrt()
+    for i in 0..u.len() {
+        let a = u[i] * inv_u
+        let b = v[i] * inv_v
+        uv += a * b
+        uu += a * a
+        vv += b * b
+    }
+    1.0 - uv / (uu.sqrt() * vv.sqrt())
 }
 
 pub fn hamming_dist(u: [f64], v: [f64]) -> f64 fails { Error } {
@@ -80,9 +95,11 @@ pub fn cdist_euclidean(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> f
     let bv = b.values()
     let out: Vec<f64> = Vec.with_capacity<f64>(m * n)
     for i in 0..m {
+        let ai = i * d
         for j in 0..n {
+            let bj = j * d
             let s: f64 = 0.0
-            for c in 0..d { let diff = av[i * d + c] - bv[j * d + c]; s += diff * diff }
+            for c in 0..d { let diff = av[ai + c] - bv[bj + c]; s += diff * diff }
             out.push(s.sqrt())
         }
     }
@@ -103,14 +120,14 @@ pub fn convex_hull_2d(points: [(f64, f64)]) -> Vec<(f64, f64)> {
         if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater }
         else if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal }
     }
-    let lower: Vec<(f64, f64)> = []
+    let lower: Vec<(f64, f64)> = Vec.with_capacity<(f64, f64)>(pts.len())
     for p in pts {
         while lower.len() >= 2 && cross2(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
             lower.truncate(lower.len() - 1)
         }
         lower.push(p)
     }
-    let upper: Vec<(f64, f64)> = []
+    let upper: Vec<(f64, f64)> = Vec.with_capacity<(f64, f64)>(pts.len())
     let i = pts.len()
     while i > 0 {
         i -= 1
