@@ -10,12 +10,14 @@ pub fn diags(diag: [f64]) -> CsrMatrix {
     CsrMatrix { rows: n, cols: n, indptr: [i for i in 0..n + 1], indices: [i for i in 0..n], data: diag.to_vec() }
 }
 pub fn find(m: CsrMatrix) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-    let rows: Vec<f64> = []
-    let cols: Vec<f64> = []
-    let data: Vec<f64> = []
+    let nnz = m.data.len()
+    let rows: Vec<f64> = Vec.with_capacity<f64>(nnz)
+    let cols: Vec<f64> = Vec.with_capacity<f64>(nnz)
+    let data: Vec<f64> = Vec.with_capacity<f64>(nnz)
     for i in 0..m.rows {
+        let rf = i.to_f64()
         for p in m.indptr[i]..m.indptr[i + 1] {
-            rows.push(i.to_f64())
+            rows.push(rf)
             cols.push(m.indices[p].to_f64())
             data.push(m.data[p])
         }
@@ -29,7 +31,11 @@ pub fn tril(a: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
     let cols = sh[1]
     let v = a.values()
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
-    for i in 0..rows { for j in 0..cols { if j <= i { out[i * cols + j] = v[i * cols + j] } } }
+    for i in 0..rows {
+        let base = i * cols
+        let stop = std.num.min(i + 1, cols)
+        for j in 0..stop { out[base + j] = v[base + j] }
+    }
     try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
 }
 pub fn triu(a: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
@@ -39,6 +45,9 @@ pub fn triu(a: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
     let cols = sh[1]
     let v = a.values()
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
-    for i in 0..rows { for j in 0..cols { if j >= i { out[i * cols + j] = v[i * cols + j] } } }
+    for i in 0..rows {
+        let base = i * cols
+        for j in i..cols { out[base + j] = v[base + j] }
+    }
     try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
 }

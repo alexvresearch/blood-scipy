@@ -15,13 +15,15 @@ pub fn cumulative_simpson(y: [f64], dx: f64 = 1.0) -> Vec<f64> fails { Error } {
     need(y.len() >= 2, "y")?
     let out: Vec<f64> = Vec.with_capacity<f64>(y.len() - 1)
     let even_acc: f64 = 0.0
-    out.push(0.5 * (y[0] + y[1]) * dx)
+    let half_dx = 0.5 * dx
+    let third_dx = dx / 3.0
+    out.push((y[0] + y[1]) * half_dx)
     for i in 2..y.len() {
         if i % 2 == 0 {
-            even_acc += (y[i - 2] + 4.0 * y[i - 1] + y[i]) * (dx / 3.0)
+            even_acc += (y[i - 2] + 4.0 * y[i - 1] + y[i]) * third_dx
             out.push(even_acc)
         } else {
-            out.push(even_acc + 0.5 * (y[i - 1] + y[i]) * dx)
+            out.push(even_acc + (y[i - 1] + y[i]) * half_dx)
         }
     }
     move out
@@ -50,11 +52,14 @@ pub fn romb(y: [f64], dx: f64 = 1.0) -> f64 fails { Error } {
         }
         table[k * width] = 0.5 * table[(k - 1) * width] + h * sum
     }
+    let p: f64 = 1.0
     for j in 1..width {
-        let p = 4.0f64.pow(j.to_f64())
+        p *= 4.0
         let inv = 1.0 / (p - 1.0)
         for k in j..width {
-            table[k * width + j] = (p * table[k * width + j - 1] - table[(k - 1) * width + j - 1]) * inv
+            let row = k * width + j
+            let prev = (k - 1) * width + j - 1
+            table[row] = (p * table[row - 1] - table[prev]) * inv
         }
     }
     table[m * width + m]
