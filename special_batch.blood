@@ -53,14 +53,29 @@ pub fn expn(n: u64, x: f64) -> f64 {
     if n == 0 { return if x == 0.0 { std.f64.INFINITY } else { (-x).exp() / x } }
     if n == 1 { return exp1(x) }
     if x == 0.0 { return 1.0 / (n - 1).to_f64() }
+    if x > 1.0 {
+        let nm1 = (n - 1).to_f64()
+        let tiny = 1e-30
+        let b = x + n.to_f64()
+        let c = 1.0 / tiny
+        let d = 1.0 / b
+        let h = d
+        for i in 1u64..200 {
+            let a = -i.to_f64() * (nm1 + i.to_f64())
+            b += 2.0
+            d = 1.0 / (a * d + b)
+            c = b + a / c
+            let delta = c * d
+            h *= delta
+            if (delta - 1.0).abs() < 1e-15 { break }
+        }
+        return h * (-x).exp()
+    }
     let e1 = exp1(x)
-    let prev = e1
     let cur = (-x).exp() - x * e1
     if n == 2 { return cur }
     for k in 3..n + 1 {
-        let next = ((-x).exp() - x * cur) / (k - 1).to_f64()
-        prev = cur
-        cur = next
+        cur = ((-x).exp() - x * cur) / (k - 1).to_f64()
     }
     cur
 }
