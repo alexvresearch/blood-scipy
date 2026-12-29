@@ -6,8 +6,8 @@ pub fn circvar(x: [f64]) -> f64 fails { Error } {
     let s: f64 = 0.0
     let c: f64 = 0.0
     for v in x { s += v.sin(); c += v.cos() }
-    let n = x.len().to_f64()
-    let r = ((s / n) * (s / n) + (c / n) * (c / n)).sqrt()
+    let inv_n = 1.0 / x.len().to_f64()
+    let r = (s * inv_n).hypot(c * inv_n)
     1.0 - r
 }
 
@@ -19,15 +19,23 @@ pub fn circstd(x: [f64]) -> f64 fails { Error } {
 
 pub fn energy_distance(u: [f64], v: [f64]) -> f64 fails { Error } {
     need(!u.is_empty() && !v.is_empty(), "u")?
+    let nu = u.len()
+    let nv = v.len()
     let xy: f64 = 0.0
     for a in u { for b in v { xy += (a - b).abs() } }
-    xy /= (u.len() * v.len()).to_f64()
+    xy /= (nu * nv).to_f64()
     let xx: f64 = 0.0
-    for i in 0..u.len() { for j in 0..u.len() { xx += (u[i] - u[j]).abs() } }
-    xx /= (u.len() * u.len()).to_f64()
+    for i in 0..nu {
+        let ui = u[i]
+        for j in i + 1..nu { xx += (ui - u[j]).abs() }
+    }
+    xx = 2.0 * xx / (nu * nu).to_f64()
     let yy: f64 = 0.0
-    for i in 0..v.len() { for j in 0..v.len() { yy += (v[i] - v[j]).abs() } }
-    yy /= (v.len() * v.len()).to_f64()
+    for i in 0..nv {
+        let vi = v[i]
+        for j in i + 1..nv { yy += (vi - v[j]).abs() }
+    }
+    yy = 2.0 * yy / (nv * nv).to_f64()
     std.f64.max(2.0 * xy - xx - yy, 0.0).sqrt()
 }
 
@@ -99,9 +107,9 @@ pub fn laplace_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
     if p < 0.5 { loc + scale * (2.0 * p).ln() } else { loc - scale * (2.0 * (1.0 - p)).ln() }
 }
 
-pub fn gumbel_l_cdf(x: f64) -> f64 { 1.0 - (-x.exp()).exp() }
+pub fn gumbel_l_cdf(x: f64) -> f64 { -(-x.exp()).expm1() }
 pub fn levy_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { erfc((0.5 / x).sqrt()) } }
-pub fn halfcauchy_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { 2.0 * cauchy_cdf(x) - 1.0 } }
+pub fn halfcauchy_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { (2.0 / std.f64.PI) * x.atan() } }
 pub fn gibrat_cdf(x: f64) -> f64 { if x <= 0.0 { 0.0 } else { lognorm_cdf(x, 1.0) } }
 
 pub fn beta_ppf(p: f64, a: f64, b: f64) -> f64 { betaincinv(a, b, p) }
