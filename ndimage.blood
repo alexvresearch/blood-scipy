@@ -42,9 +42,17 @@ pub fn convolve1d(x: [f64], kernel: [f64], mode: Boundary = .Reflect) -> Vec<f64
     }
     let off = right_pad.to_u64()
     for i in mid_start..mid_end {
-        let win = x[i - off..i - off + k]
-        let acc: f64 = 0.0
-        for j in 0..k { acc += win[j] * rev[j] }
+        let base = i - off
+        let accv = std.simd.f64x4.splat(0.0)
+        let j: u64 = 0
+        while j + 4 <= k {
+            let wv = std.simd.f64x4.load_slice(x, base + j)
+            let kv = std.simd.f64x4.load_slice(rev, j)
+            accv = std.simd.f64x4.fma(wv, kv, accv)
+            j += 4
+        }
+        let acc = std.simd.f64x4.reduce_add(accv)
+        while j < k { acc += x[base + j] * rev[j]; j += 1 }
         out.push(acc)
     }
     for i in mid_end..n {
