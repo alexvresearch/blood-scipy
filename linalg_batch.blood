@@ -10,21 +10,15 @@ pub fn cho_factor(a: arr.Array<f64>) -> arr.Array<f64> fails { arr.Error } { arr
 
 pub fn cho_solve(c: arr.Array<f64>, b: [f64], lower: bool = true) -> Vec<f64> fails { Error } {
     let y = solve_triangular(c, b, lower)?
-    if lower {
-        let (n, _) = mat_shape(c)?
-        let v = c.values()
-        let lt: Vec<f64> = [0.0 for _ in 0..n * n]
-        for i in 0..n { for j in 0..n { lt[i * n + j] = v[j * n + i] } }
-        let t = try { arr.from_vec(move lt, [n, n])? } catch { _ => fail Error.BadArgument { name: "c" } }
-        solve_triangular(t, y, false)?
-    } else {
-        let (n, _) = mat_shape(c)?
-        let v = c.values()
-        let ut: Vec<f64> = [0.0 for _ in 0..n * n]
-        for i in 0..n { for j in 0..n { ut[i * n + j] = v[j * n + i] } }
-        let t = try { arr.from_vec(move ut, [n, n])? } catch { _ => fail Error.BadArgument { name: "c" } }
-        solve_triangular(t, y, true)?
+    let (n, _) = mat_shape(c)?
+    let v = c.values()
+    let tr: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n {
+        let row = i * n
+        for j in 0..n { tr[row + j] = v[j * n + i] }
     }
+    let t = try { arr.from_vec(move tr, [n, n])? } catch { _ => fail Error.BadArgument { name: "c" } }
+    solve_triangular(t, y, !lower)?
 }
 
 pub fn lu_factor(a: arr.Array<f64>) -> LuFact fails { Error } { lu(a)? }
@@ -42,14 +36,16 @@ pub fn helmert(n: u64, full: bool = false) -> arr.Array<f64> fails { Error } {
     let rows = if full { n } else { n - 1 }
     let out: Vec<f64> = [0.0 for _ in 0..rows * n]
     if full {
-        for j in 0..n { out[j] = 1.0 / n.to_f64().sqrt() }
+        let inv_n = 1.0 / n.to_f64().sqrt()
+        for j in 0..n { out[j] = inv_n }
     }
     let start: u64 = if full { 1 } else { 0 }
     for i in start..rows {
         let k: u64 = if full { i } else { i + 1 }
-        let d = (k.to_f64() * (k + 1).to_f64()).sqrt()
-        for j in 0..k { out[i * n + j] = 1.0 / d }
-        out[i * n + k] = -k.to_f64() / d
+        let inv_d = 1.0 / (k.to_f64() * (k + 1).to_f64()).sqrt()
+        let row = i * n
+        for j in 0..k { out[row + j] = inv_d }
+        out[row + k] = -k.to_f64() * inv_d
     }
     try { arr.from_vec(move out, [rows, n])? } catch { _ => fail Error.BadArgument { name: "n" } }
 }
@@ -58,7 +54,11 @@ pub fn fiedler(a: [f64]) -> arr.Array<f64> fails { Error } {
     need(!a.is_empty(), "a")?
     let n = a.len()
     let out: Vec<f64> = [0.0 for _ in 0..n * n]
-    for i in 0..n { for j in 0..n { out[i * n + j] = (a[i] - a[j]).abs() } }
+    for i in 0..n {
+        let row = i * n
+        let ai = a[i]
+        for j in 0..n { out[row + j] = (ai - a[j]).abs() }
+    }
     try { arr.from_vec(move out, [n, n])? } catch { _ => fail Error.BadArgument { name: "a" } }
 }
 
@@ -93,20 +93,26 @@ pub fn polar(a: arr.Array<f64>) -> (arr.Array<f64>, arr.Array<f64>) fails { Erro
     let uv = u.values()
     let vv = vt.values()
     for i in 0..m {
+        let urow = i * k
+        let wrow = i * n
         for j in 0..n {
             let s: f64 = 0.0
-            for t in 0..k { s += uv[i * k + t] * vv[t * n + j] }
-            w[i * n + j] = s
+            for t in 0..k { s += uv[urow + t] * vv[t * n + j] }
+            w[wrow + j] = s
         }
     }
     let unitary = arr.from_vec(move w, [m, n])?
     let pvals: Vec<f64> = [0.0 for _ in 0..n * n]
     let s = svd.s.values()
     for i in 0..n {
+        let prow = i * n
         for j in 0..n {
             let acc: f64 = 0.0
-            for t in 0..k { acc += vv[t * n + i] * s[t] * vv[t * n + j] }
-            pvals[i * n + j] = acc
+            for t in 0..k {
+                let vrow = t * n
+                acc += vv[vrow + i] * s[t] * vv[vrow + j]
+            }
+            pvals[prow + j] = acc
         }
     }
     (unitary, arr.from_vec(move pvals, [n, n])?)
