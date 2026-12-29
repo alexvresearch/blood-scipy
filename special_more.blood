@@ -8,9 +8,12 @@ pub fn cbrt(x: f64) -> f64 {
     let s = if x < 0.0 { -1.0 } else { 1.0 }
     s * (x.abs().ln() / 3.0).exp()
 }
-pub fn exp2(x: f64) -> f64 { (x * 2.0f64.ln()).exp() }
+pub fn exp2(x: f64) -> f64 { x.exp2() }
 pub fn exp10(x: f64) -> f64 { (x * 10.0f64.ln()).exp() }
-pub fn cosm1(x: f64) -> f64 { x.cos() - 1.0 }
+pub fn cosm1(x: f64) -> f64 {
+    let s = (0.5 * x).sin()
+    -2.0 * s * s
+}
 pub fn sindg(x: f64) -> f64 { (x * std.f64.PI / 180.0).sin() }
 pub fn cosdg(x: f64) -> f64 { (x * std.f64.PI / 180.0).cos() }
 pub fn tandg(x: f64) -> f64 { (x * std.f64.PI / 180.0).tan() }
@@ -19,13 +22,20 @@ pub fn radian(d: f64, m: f64, s: f64) -> f64 { (d + m / 60.0 + s / 3600.0) * std
 
 pub fn boxcox(x: f64, lmbda: f64) -> f64 {
     if x <= 0.0 { return std.f64.NAN }
-    if lmbda == 0.0 { x.ln() } else { (x.pow(lmbda) - 1.0) / lmbda }
+    let lx = if (x - 1.0).abs() < 0.5 { (x - 1.0).log1p() } else { x.ln() }
+    if lmbda == 0.0 { lx } else { (lmbda * lx).expm1() / lmbda }
 }
-pub fn boxcox1p(x: f64, lmbda: f64) -> f64 { boxcox(1.0 + x, lmbda) }
+pub fn boxcox1p(x: f64, lmbda: f64) -> f64 {
+    if x <= -1.0 { return std.f64.NAN }
+    let lx = x.log1p()
+    if lmbda == 0.0 { lx } else { (lmbda * lx).expm1() / lmbda }
+}
 pub fn inv_boxcox(y: f64, lmbda: f64) -> f64 {
     if lmbda == 0.0 { y.exp() } else { (lmbda * y + 1.0).pow(1.0 / lmbda) }
 }
-pub fn inv_boxcox1p(y: f64, lmbda: f64) -> f64 { inv_boxcox(y, lmbda) - 1.0 }
+pub fn inv_boxcox1p(y: f64, lmbda: f64) -> f64 {
+    if lmbda == 0.0 { y.expm1() } else { ((lmbda * y).log1p() / lmbda).expm1() }
+}
 
 pub fn erfcx(x: f64) -> f64 {
     if x < 0.0 { return 2.0 * (x * x).exp() - erfcx(-x) }
@@ -70,13 +80,25 @@ pub fn kl_div(x: f64, y: f64) -> f64 {
     else { x * (x / y).ln() - x + y }
 }
 pub fn exprel(x: f64) -> f64 { if x.abs() < 1e-8 { 1.0 + 0.5 * x } else { x.expm1() / x } }
-pub fn powm1(x: f64, y: f64) -> f64 { (y * x.ln()).exp() - 1.0 }
+pub fn powm1(x: f64, y: f64) -> f64 {
+    if x == 1.0 || y == 0.0 { return 0.0 }
+    let lx = if (x - 1.0).abs() < 0.5 { (x - 1.0).log1p() } else { x.ln() }
+    (y * lx).expm1()
+}
 pub fn huber(delta: f64, r: f64) -> f64 {
     let a = r.abs()
     if a <= delta { 0.5 * a * a } else { delta * (a - 0.5 * delta) }
 }
 pub fn pseudo_huber(delta: f64, r: f64) -> f64 { delta * delta * ((1.0 + (r / delta) * (r / delta)).sqrt() - 1.0) }
-pub fn log_ndtr(x: f64) -> f64 { ndtr(x).ln() }
+pub fn log_ndtr(x: f64) -> f64 {
+    if x < -30.0 {
+        let z = -x
+        let inv2 = 1.0 / (z * z)
+        return -0.5 * z * z - z.ln() - 0.5 * (2.0 * std.f64.PI).ln()
+            + (-inv2 * (1.0 - inv2 * (3.0 - inv2 * (15.0 - 105.0 * inv2)))).log1p()
+    }
+    ndtr(x).ln()
+}
 pub fn ndtri_exp(y: f64) -> f64 { ndtri(y.exp()) }
 
 pub fn betaincc(a: f64, b: f64, x: f64) -> f64 { 1.0 - betainc(a, b, x) }

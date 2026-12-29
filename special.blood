@@ -332,7 +332,7 @@ pub fn log1p(x: f64) -> f64 { x.log1p() }
 pub fn expm1(x: f64) -> f64 { x.expm1() }
 pub fn xlogy(x: f64, y: f64) -> f64 { if x == 0.0 { 0.0 } else { x * y.ln() } }
 pub fn xlog1py(x: f64, y: f64) -> f64 { if x == 0.0 { 0.0 } else { x * y.log1p() } }
-pub fn ndtr(x: f64) -> f64 { 0.5 * (1.0 + (x / 2.0f64.sqrt()).erf()) }
+pub fn ndtr(x: f64) -> f64 { 0.5 * (-x * 0.7071067811865476).erfc() }
 pub fn ndtri(p: f64) -> f64 { 2.0f64.sqrt() * erfinv(2.0 * p - 1.0) }
 
 /// Sign of `gamma(x)`: `+1`, `-1`, or NaN at the poles.

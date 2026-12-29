@@ -294,3 +294,21 @@ test "added optimize, interpolate, integrate, signal, ndimage, spatial, sparse, 
     let lp = linprog_bounded([-1.0, -2.0], bounds_a, [4.0], empty_eq, [], [-1.0, 0.0], [2.0, 3.0])?
     assert lp.success && close(lp.fun, -7.0, 1e-7)
 }
+
+test "special_more avoids cancellation and deep-tail underflow" {
+    assert exp2(8.0) == 256.0 && exp2(-3.0) == 0.125
+    assert close(cosm1(1e-8), -5.0e-17, 1e-24)
+    assert close(powm1(1.0 + 1e-10, 3.0), 3.0000002485211133e-10, 1e-22)
+    assert powm1(1.0, 5.0) == 0.0 && powm1(2.5, 0.0) == 0.0
+    assert close(boxcox(1.0 + 1e-9, 1e-10), 1.000000082240371e-09, 1e-22)
+    assert close(boxcox1p(1e-12, 0.0), 1e-12, 1e-22)
+    assert close(boxcox1p(1e-10, 0.5), 1e-10, 1e-19)
+    assert close(inv_boxcox1p(1e-10, 0.5), 1e-10, 1e-19)
+    assert close(inv_boxcox1p(1e-10, 0.0), 1e-10, 1e-19)
+    assert close(ndtr(-10.0), 7.619853024160527e-24, 1e-34)
+    assert close(log_ndtr(-20.0), -203.91715537109724, 1e-10)
+    assert close(log_ndtr(-30.0), -454.32124395634310, 1e-10)
+    assert close(log_ndtr(-30.0), ndtr(-30.0).ln(), 1e-10)
+    let deep = log_ndtr(-50.0)
+    assert deep.is_finite() && close(deep, -1254.8313611394199, 1e-9)
+}
