@@ -146,25 +146,203 @@ pub fn bicgstab(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) 
     move x
 }
 
+priv fn csr_rmatvec(a: CsrMatrix, x: [f64]) -> Vec<f64> fails { Error } {
+    same_len(a.rows, x.len())?
+    let out: Vec<f64> = [0.0 for _ in 0..a.cols]
+    for i in 0..a.rows {
+        let xi = x[i]
+        if xi == 0.0 { continue }
+        for p in a.indptr[i]..a.indptr[i + 1] {
+            out[a.indices[p]] += a.data[p] * xi
+        }
+    }
+    move out
+}
+
+priv fn vec_norm(x: [f64]) -> f64 {
+    let s: f64 = 0.0
+    for v in x { s += v * v }
+    s.sqrt()
+}
+
 pub fn cgs(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
-    bicgstab(a, b, tol, max_iter)?
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    let r = b.to_vec()
+    if vec_norm(r) <= tol { return move x }
+    let rhat = r.clone()
+    let p: Vec<f64> = [0.0 for _ in 0..n]
+    let q: Vec<f64> = [0.0 for _ in 0..n]
+    let u: Vec<f64> = [0.0 for _ in 0..n]
+    let rho_prev: f64 = 1.0
+    for it in 0..max_iter {
+        let rho: f64 = 0.0
+        for i in 0..n { rho += rhat[i] * r[i] }
+        if rho == 0.0 { fail Error.Singular }
+        if it == 0 {
+            for i in 0..n { u[i] = r[i]; p[i] = r[i] }
+        } else {
+            let beta = rho / rho_prev
+            for i in 0..n {
+                u[i] = r[i] + beta * q[i]
+                p[i] = u[i] + beta * (q[i] + beta * p[i])
+            }
+        }
+        let v = a.matvec(p)?
+        let denom: f64 = 0.0
+        for i in 0..n { denom += rhat[i] * v[i] }
+        if denom == 0.0 { fail Error.Singular }
+        let alpha = rho / denom
+        let uq: Vec<f64> = Vec.with_capacity<f64>(n)
+        for i in 0..n {
+            q[i] = u[i] - alpha * v[i]
+            uq.push(u[i] + q[i])
+        }
+        let auq = a.matvec(uq)?
+        for i in 0..n {
+            x[i] += alpha * uq[i]
+            r[i] -= alpha * auq[i]
+        }
+        if vec_norm(r) <= tol { return move x }
+        rho_prev = rho
+    }
+    move x
 }
 
 pub fn minres(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> Vec<f64> fails { Error } {
-    cg(a, b, tol, max_iter)?
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    let beta1 = vec_norm(b)
+    if beta1 <= tol { return move x }
+    let r1 = b.to_vec()
+    let r2 = b.to_vec()
+    let y = b.to_vec()
+    let oldb: f64 = 0.0
+    let beta = beta1
+    let dbar: f64 = 0.0
+    let epsln: f64 = 0.0
+    let phibar = beta1
+    let cs: f64 = -1.0
+    let sn: f64 = 0.0
+    let w: Vec<f64> = [0.0 for _ in 0..n]
+    let w2: Vec<f64> = [0.0 for _ in 0..n]
+    for it in 0..max_iter {
+        let s = 1.0 / beta
+        let v: Vec<f64> = [s * t for t in y]
+        y = a.matvec(v)?
+        if it > 0 {
+            let c = beta / oldb
+            for i in 0..n { y[i] -= c * r1[i] }
+        }
+        let alfa: f64 = 0.0
+        for i in 0..n { alfa += v[i] * y[i] }
+        let c2 = alfa / beta
+        for i in 0..n { y[i] -= c2 * r2[i] }
+        r1 = r2
+        r2 = y.clone()
+        oldb = beta
+        beta = vec_norm(y)
+        let oldeps = epsln
+        let delta = cs * dbar + sn * alfa
+        let gbar = sn * dbar - cs * alfa
+        epsln = sn * beta
+        dbar = -cs * beta
+        let gamma = std.f64.max((gbar * gbar + beta * beta).sqrt(), 1e-300)
+        cs = gbar / gamma
+        sn = beta / gamma
+        let phi = cs * phibar
+        phibar = sn * phibar
+        let w1 = w2
+        w2 = w
+        w = [(v[i] - oldeps * w1[i] - delta * w2[i]) / gamma for i in 0..n]
+        for i in 0..n { x[i] += phi * w[i] }
+        if phibar.abs() <= tol || beta == 0.0 { return move x }
+    }
+    move x
 }
 
 pub fn lsqr(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 200) -> Vec<f64> fails { Error, arr.Error } {
-    // Normal equations via densified least squares.
-    let dense = a.to_dense()?
-    let bb = arr.from_vec(b.to_vec(), [b.len()])?
-    arr.lstsq(dense, bb)?.x.values().to_vec()
+    same_len(a.rows, b.len())?
+    let m = a.rows
+    let n = a.cols
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    let u = b.to_vec()
+    let beta = vec_norm(u)
+    if beta == 0.0 { return move x }
+    for i in 0..m { u[i] /= beta }
+    let v = csr_rmatvec(a, u)?
+    let alfa = vec_norm(v)
+    if alfa == 0.0 { return move x }
+    for i in 0..n { v[i] /= alfa }
+    let w = v.clone()
+    let phibar = beta
+    let rhobar = alfa
+    for _ in 0..max_iter {
+        let av = a.matvec(v)?
+        for i in 0..m { u[i] = av[i] - alfa * u[i] }
+        beta = vec_norm(u)
+        if beta > 0.0 { for i in 0..m { u[i] /= beta } }
+        let atu = csr_rmatvec(a, u)?
+        for i in 0..n { v[i] = atu[i] - beta * v[i] }
+        alfa = vec_norm(v)
+        if alfa > 0.0 { for i in 0..n { v[i] /= alfa } }
+        let rho = (rhobar * rhobar + beta * beta).sqrt()
+        if rho == 0.0 { break }
+        let c = rhobar / rho
+        let s = beta / rho
+        let theta = s * alfa
+        rhobar = -c * alfa
+        let phi = c * phibar
+        phibar = s * phibar
+        let t1 = phi / rho
+        let t2 = -theta / rho
+        for i in 0..n {
+            x[i] += t1 * w[i]
+            w[i] = v[i] + t2 * w[i]
+        }
+        if phibar.abs() <= tol || alfa == 0.0 { break }
+    }
+    move x
 }
 
 pub fn lsmr(a: CsrMatrix, b: [f64]) -> Vec<f64> fails { Error, arr.Error } { lsqr(a, b)? }
 
 pub fn spsolve_triangular(a: CsrMatrix, b: [f64], lower: bool = false) -> Vec<f64> fails { Error } {
-    solve_triangular(a.to_dense()?, b, lower)?
+    same_len(a.rows, a.cols)?
+    same_len(a.rows, b.len())?
+    let n = a.rows
+    let x: Vec<f64> = [0.0 for _ in 0..n]
+    if lower {
+        for i in 0..n {
+            let sum: f64 = 0.0
+            let diag: f64 = 0.0
+            for p in a.indptr[i]..a.indptr[i + 1] {
+                let col = a.indices[p]
+                if col < i { sum += a.data[p] * x[col] }
+                else if col == i { diag += a.data[p] }
+            }
+            if diag == 0.0 { fail Error.Singular }
+            x[i] = (b[i] - sum) / diag
+        }
+    } else {
+        for step in 0..n {
+            let i = n - 1 - step
+            let sum: f64 = 0.0
+            let diag: f64 = 0.0
+            for p in a.indptr[i]..a.indptr[i + 1] {
+                let col = a.indices[p]
+                if col > i { sum += a.data[p] * x[col] }
+                else if col == i { diag += a.data[p] }
+            }
+            if diag == 0.0 { fail Error.Singular }
+            x[i] = (b[i] - sum) / diag
+        }
+    }
+    move x
 }
 
 pub fn aslinearoperator(m: CsrMatrix) -> CsrMatrix {

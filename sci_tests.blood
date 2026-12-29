@@ -343,3 +343,29 @@ test "stats tails avoid cancellation and overflow" {
     assert close(t_sf(5.0, 4.0), t_cdf(-5.0, 4.0), 1e-15)
     assert close(f_sf(20.0, 2.0, 4.0), 1.0 - f_cdf(20.0, 2.0, 4.0), 1e-12)
 }
+
+test "sparse cgs, minres, lsqr, and triangular solve work directly on csr" {
+    let ns_a = CsrMatrix.from_dense(arr.from_vec<f64>([4.0, 2.0, 0.0, 1.0, 3.0, 1.0, 0.0, 0.5, 2.0], [3, 3])?)?
+    let ns_b = [1.0f64, 2.0, 6.0]
+    let cx = cgs(ns_a, ns_b)?
+    let cr = ns_a.matvec(cx)?
+    for i in 0u64..3 { assert close(cr[i], ns_b[i], 1e-9) }
+
+    let ind_a = CsrMatrix.from_dense(arr.from_vec<f64>([2.0, 1.0, 0.0, 1.0, -3.0, 2.0, 0.0, 2.0, 1.0], [3, 3])?)?
+    let ind_b = [1.0f64, 2.0, 3.0]
+    let mx = minres(ind_a, ind_b)?
+    let mr = ind_a.matvec(mx)?
+    for i in 0u64..3 { assert close(mr[i], ind_b[i], 1e-9) }
+
+    let rect_a = CsrMatrix.from_dense(arr.from_vec<f64>([1.0, 0.0, 0.0, 1.0, 1.0, 1.0], [3, 2])?)?
+    let lx = lsqr(rect_a, [1.0, 2.0, 2.0])?
+    assert close(lx[0], 2.0 / 3.0, 1e-9) && close(lx[1], 5.0 / 3.0, 1e-9)
+
+    let low = CsrMatrix.from_dense(arr.from_vec<f64>([2.0, 0.0, 0.0, 1.0, 3.0, 0.0, -1.0, 2.0, 4.0], [3, 3])?)?
+    let xl = spsolve_triangular(low, [2.0, 7.0, 11.0], true)?
+    assert close(xl[0], 1.0, 1e-12) && close(xl[1], 2.0, 1e-12) && close(xl[2], 2.0, 1e-12)
+
+    let up = CsrMatrix.from_dense(arr.from_vec<f64>([2.0, 1.0, -1.0, 0.0, 3.0, 2.0, 0.0, 0.0, 4.0], [3, 3])?)?
+    let xu = spsolve_triangular(up, [2.0, 10.0, 8.0], false)?
+    assert close(xu[0], 1.0, 1e-12) && close(xu[1], 2.0, 1e-12) && close(xu[2], 2.0, 1e-12)
+}

@@ -48,4 +48,3 @@ Some answers are close rather than identical:
   zoom. `shift` covers integer offsets.
 - `sqrtm` and `logm` use the symmetric eigensolver and expect a positive definite
   matrix.
-- `cgs` currently uses the BiCGSTAB iteration, and `minres` uses conjugate gradient.
