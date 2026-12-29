@@ -42,7 +42,7 @@ pub fn freqz(b: [f64], a: [f64], wor_n: u64 = 512) -> (Vec<f64>, Vec<f64>, Vec<f
 }
 
 pub fn peak_prominences(x: [f64], peaks: [u64]) -> Vec<f64> fails { Error } {
-    let out: Vec<f64> = []
+    let out: Vec<f64> = Vec.with_capacity<f64>(peaks.len())
     for p in peaks {
         need(p < x.len(), "peaks")?
         let left = x[p]
@@ -70,10 +70,13 @@ pub fn convolve2d(img: [f64], rows: u64, cols: u64, ker: [f64], krows: u64, kcol
     let ocols = cols + kcols - 1
     let out: Vec<f64> = [0.0 for _ in 0..orows * ocols]
     for i in 0..rows {
+        let irow = i * cols
         for j in 0..cols {
-            let v = img[i * cols + j]
+            let v = img[irow + j]
             for ki in 0..krows {
-                for kj in 0..kcols { out[(i + ki) * ocols + (j + kj)] += v * ker[ki * kcols + kj] }
+                let orow = (i + ki) * ocols + j
+                let krow = ki * kcols
+                for kj in 0..kcols { out[orow + kj] += v * ker[krow + kj] }
             }
         }
     }
@@ -88,8 +91,9 @@ pub fn upfirdn(h: [f64], x: [f64], up: u64 = 1, down: u64 = 1) -> Vec<f64> fails
     let upsampled: Vec<f64> = [0.0 for _ in 0..x.len() * up]
     for i in 0..x.len() { upsampled[i * up] = x[i] }
     let filtered = convolve(upsampled, h, .Full)?
-    let out: Vec<f64> = []
+    let limit = std.num.min(n_full, filtered.len())
+    let out: Vec<f64> = Vec.with_capacity<f64>((limit + down - 1) / down)
     let i: u64 = 0
-    while i < n_full && i < filtered.len() { out.push(filtered[i]); i += down }
+    while i < limit { out.push(filtered[i]); i += down }
     move out
 }

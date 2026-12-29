@@ -7,9 +7,11 @@ pub fn rfft2(img: [f64], rows: u64, cols: u64) -> (Vec<f64>, Vec<f64>) fails { E
     let out_re: Vec<f64> = [0.0 for _ in 0..rows * half]
     let out_im: Vec<f64> = [0.0 for _ in 0..rows * half]
     for r in 0..rows {
+        let dst = r * half
+        let src = r * cols
         for c in 0..half {
-            out_re[r * half + c] = re[r * cols + c]
-            out_im[r * half + c] = im[r * cols + c]
+            out_re[dst + c] = re[src + c]
+            out_im[dst + c] = im[src + c]
         }
     }
     (move out_re, move out_im)
@@ -26,10 +28,13 @@ pub fn ifftn(re: [f64], im: [f64], rows: u64, cols: u64) -> (Vec<f64>, Vec<f64>)
 /// DST-II of a real vector, matching `scipy.fft.dst(..., type=2)`.
 pub fn dst(x: [f64]) -> Vec<f64> {
     let n = x.len()
+    if n == 0 { return [] }
     let out: Vec<f64> = [0.0 for _ in 0..n]
+    let scale = std.f64.PI / n.to_f64()
     for k in 0..n {
+        let kf = (k + 1).to_f64() * scale
         let s: f64 = 0.0
-        for i in 0..n { s += x[i] * (std.f64.PI * (k + 1).to_f64() * (i.to_f64() + 0.5) / n.to_f64()).sin() }
+        for i in 0..n { s += x[i] * (kf * (i.to_f64() + 0.5)).sin() }
         out[k] = 2.0 * s
     }
     move out
@@ -37,11 +42,15 @@ pub fn dst(x: [f64]) -> Vec<f64> {
 
 pub fn idst(x: [f64]) -> Vec<f64> {
     let n = x.len()
+    if n == 0 { return [] }
     let out: Vec<f64> = [0.0 for _ in 0..n]
+    let inv_n = 1.0 / n.to_f64()
+    let scale = std.f64.PI * inv_n
     for i in 0..n {
+        let fi = (i.to_f64() + 0.5) * scale
         let s = 0.5 * x[n - 1] * (if i % 2 == 0 { 1.0 } else { -1.0 })
-        for k in 0..n - 1 { s += x[k] * (std.f64.PI * (k + 1).to_f64() * (i.to_f64() + 0.5) / n.to_f64()).sin() }
-        out[i] = s / n.to_f64()
+        for k in 0..n - 1 { s += x[k] * (fi * (k + 1).to_f64()).sin() }
+        out[i] = s * inv_n
     }
     move out
 }
@@ -50,8 +59,9 @@ pub fn dctn(img: [f64], rows: u64, cols: u64) -> Vec<f64> fails { Error } {
     same_len(img.len(), rows * cols)?
     let tmp: Vec<f64> = [0.0 for _ in 0..rows * cols]
     for r in 0..rows {
-        let row = dct(img[r * cols..(r + 1) * cols])
-        for c in 0..cols { tmp[r * cols + c] = row[c] }
+        let off = r * cols
+        let row = dct(img[off..off + cols])
+        for c in 0..cols { tmp[off + c] = row[c] }
     }
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
     for c in 0..cols {
