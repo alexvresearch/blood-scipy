@@ -181,16 +181,21 @@ pub fn firwin(numtaps: u64, cutoff: f64) -> Vec<f64> fails { Error } {
         h[i] = sincv * win[i]
         sum += h[i]
     }
-    if sum != 0.0 { for i in 0..numtaps { h[i] /= sum } }
+    if sum != 0.0 {
+        let inv_sum = 1.0 / sum
+        for i in 0..numtaps { h[i] *= inv_sum }
+    }
     move h
 }
 
 pub fn fftconvolve(a: [f64], b: [f64]) -> Vec<f64> fails { Error } { convolve(a, b, .Full)? }
 
 pub fn argrelmax(x: [f64]) -> Vec<u64> {
+    if x.len() < 3 { return [] }
     [i for i in 1..x.len() - 1 if x[i] > x[i - 1] && x[i] > x[i + 1]]
 }
 pub fn argrelmin(x: [f64]) -> Vec<u64> {
+    if x.len() < 3 { return [] }
     [i for i in 1..x.len() - 1 if x[i] < x[i - 1] && x[i] < x[i + 1]]
 }
 pub fn argrelextrema(x: [f64], greater: bool = true) -> Vec<u64> {

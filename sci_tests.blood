@@ -477,6 +477,19 @@ test "rosen_hess_prod, wasserstein_distance, large cosine_dist, and rk45 fsal" {
     assert close(gumbel_l_cdf(-30.0), (-30.0f64).exp(), 1e-24)
     assert close(halfcauchy_cdf(1e-12), 2e-12 / std.f64.PI, 1e-22)
     assert close(energy_distance([0.0, 1.0, 2.0], [3.0, 4.0, 5.0])?, (2.0f64 * (3.0f64 - 8.0f64 / 9.0f64)).sqrt(), 1e-11)
+    let hs = csr_hstack(sa, sb)?
+    assert hs.rows == 3 && hs.cols == 6
+    let hsd = hs.to_dense()?.values()
+    assert hsd[0] == 1.0 && hsd[2] == 2.0 && hsd[4] == 5.0 && hsd[5] == -2.0
+    let vs = csr_vstack(sa, sb)?
+    assert vs.rows == 6 && vs.cols == 3
+    let vsd = vs.to_dense()?.values()
+    assert vsd[6] == 3.0 && vsd[10] == 5.0 && vsd[17] == 6.0
+    assert close(onenormest(sa), 4.0, 1e-12)
+    let mp = matrix_power(sa, 3)?
+    let mp_ref = sa.matmul(sa)?.matmul(sa)?
+    assert mp.to_dense()?.values().to_vec() == mp_ref.to_dense()?.values().to_vec()
+    assert argrelmax([]).is_empty() && argrelmin([1.0, 2.0]).is_empty()
 }
 
 

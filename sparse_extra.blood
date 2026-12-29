@@ -11,30 +11,43 @@ pub fn spdiags(data: [f64], n: u64) -> CsrMatrix fails { Error } {
 
 pub fn csr_hstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } {
     same_len(a.rows, b.rows)?
-    let dense_a = a.to_dense()?
-    let dense_b = b.to_dense()?
     let rows = a.rows
     let cols = a.cols + b.cols
-    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
+    let nnz = a.data.len() + b.data.len()
+    let indptr: Vec<u64> = Vec.with_capacity<u64>(rows + 1)
+    let indices: Vec<u64> = Vec.with_capacity<u64>(nnz)
+    let data: Vec<f64> = Vec.with_capacity<f64>(nnz)
+    indptr.push(0)
     for i in 0..rows {
-        for j in 0..a.cols { out[i * cols + j] = dense_a.values()[i * a.cols + j] }
-        for j in 0..b.cols { out[i * cols + a.cols + j] = dense_b.values()[i * b.cols + j] }
+        for p in a.indptr[i]..a.indptr[i + 1] {
+            indices.push(a.indices[p])
+            data.push(a.data[p])
+        }
+        for p in b.indptr[i]..b.indptr[i + 1] {
+            indices.push(a.cols + b.indices[p])
+            data.push(b.data[p])
+        }
+        indptr.push(data.len())
     }
-    let arr = try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
-    CsrMatrix.from_dense(arr)?
+    CsrMatrix { rows, cols, indptr: move indptr, indices: move indices, data: move data }
 }
 
 pub fn csr_vstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } {
     same_len(a.cols, b.cols)?
-    let dense_a = a.to_dense()?
-    let dense_b = b.to_dense()?
     let rows = a.rows + b.rows
     let cols = a.cols
-    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
-    for i in 0..a.rows { for j in 0..cols { out[i * cols + j] = dense_a.values()[i * cols + j] } }
-    for i in 0..b.rows { for j in 0..cols { out[(a.rows + i) * cols + j] = dense_b.values()[i * cols + j] } }
-    let arr = try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "a" } }
-    CsrMatrix.from_dense(arr)?
+    let nnz = a.data.len() + b.data.len()
+    let indptr: Vec<u64> = Vec.with_capacity<u64>(rows + 1)
+    for p in a.indptr { indptr.push(p) }
+    let off = a.data.len()
+    for i in 1..b.indptr.len() { indptr.push(off + b.indptr[i]) }
+    let indices: Vec<u64> = Vec.with_capacity<u64>(nnz)
+    for idx in a.indices { indices.push(idx) }
+    for idx in b.indices { indices.push(idx) }
+    let data: Vec<f64> = Vec.with_capacity<f64>(nnz)
+    for v in a.data { data.push(v) }
+    for v in b.data { data.push(v) }
+    CsrMatrix { rows, cols, indptr: move indptr, indices: move indices, data: move data }
 }
 
 pub fn hstack(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } { csr_hstack(a, b)? }
@@ -47,23 +60,27 @@ pub fn sparse_norm(m: CsrMatrix) -> f64 {
 }
 
 pub fn onenormest(m: CsrMatrix) -> f64 {
-    let best: f64 = 0.0
-    for j in 0..m.cols {
-        let s: f64 = 0.0
-        for i in 0..m.rows {
-            for p in m.indptr[i]..m.indptr[i + 1] { if m.indices[p] == j { s += m.data[p].abs() } }
-        }
-        best = std.f64.max(best, s)
+    let col_sums: Vec<f64> = [0.0 for _ in 0..m.cols]
+    for p in 0..m.data.len() {
+        col_sums[m.indices[p]] += m.data[p].abs()
     }
+    let best: f64 = 0.0
+    for s in col_sums { best = std.f64.max(best, s) }
     best
 }
 
 pub fn matrix_power(m: CsrMatrix, k: u64) -> CsrMatrix fails { Error } {
     same_len(m.rows, m.cols)?
-    if k == 0 { return CsrMatrix.eye(m.rows) }
-    let out = CsrMatrix { rows: m.rows, cols: m.cols, indptr: m.indptr.clone(), indices: m.indices.clone(), data: m.data.clone() }
-    for _ in 1..k { out = out.matmul(m)? }
-    out
+    let result = CsrMatrix.eye(m.rows)
+    if k == 0 { return move result }
+    let base = CsrMatrix { rows: m.rows, cols: m.cols, indptr: m.indptr.clone(), indices: m.indices.clone(), data: m.data.clone() }
+    let exp = k
+    while exp > 0 {
+        if (exp & 1) == 1 { result = result.matmul(base)? }
+        exp >>= 1
+        if exp > 0 { base = base.matmul(base)? }
+    }
+    move result
 }
 
 /// Biconjugate gradient for a square sparse system.
@@ -88,9 +105,6 @@ pub fn bicg(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) -> V
         let rs: f64 = 0.0
         for i in 0..n { x[i] += alpha * p[i]; r[i] -= alpha * ap[i]; rs += r[i] * r[i] }
         if rs.sqrt() <= tol { return move x }
-        let rhat_new = at.matvec(rhat)?
-        // standard BiCG uses A^T on rhat; rebuild residual shadow from previous
-        let _ = rhat_new
         let rho_new: f64 = 0.0
         let ath = at.matvec(phat)?
         for i in 0..n { rhat[i] -= alpha * ath[i]; rho_new += rhat[i] * r[i] }
