@@ -16,39 +16,51 @@ pub fn geometric_slerp(a: [f64], b: [f64], t: f64) -> Vec<f64> fails { Error } {
     let ip = 0.0
     for i in 0..a.len() { na += a[i] * a[i]; nb += b[i] * b[i]; ip += a[i] * b[i] }
     need(na > 0.0 && nb > 0.0, "a")?
-    let c = std.f64.min(1.0, std.f64.max(-1.0, ip / (na.sqrt() * nb.sqrt())))
+    let sna = na.sqrt()
+    let snb = nb.sqrt()
+    let c = std.f64.min(1.0, std.f64.max(-1.0, ip / (sna * snb)))
     let omega = c.acos()
     if omega.abs() < 1e-14 { return a.to_vec() }
     let s = omega.sin()
-    let w1 = ((1.0 - t) * omega).sin() / s
-    let w2 = (t * omega).sin() / s
-    [w1 * a[i] / na.sqrt() + w2 * b[i] / nb.sqrt() for i in 0..a.len()]
+    let w1 = ((1.0 - t) * omega).sin() / (s * sna)
+    let w2 = (t * omega).sin() / (s * snb)
+    [w1 * a[i] + w2 * b[i] for i in 0..a.len()]
 }
 
 pub fn directed_hausdorff(u: arr.Array<f64>, v: arr.Array<f64>) -> f64 fails { Error } {
     let su = u.shape()
     let sv = v.shape()
     need(su.len() == 2 && sv.len() == 2 && su[1] == sv[1], "u")?
-    let best: f64 = 0.0
-    for i in 0..su[0] {
-        let nearest = std.f64.INFINITY
-        for j in 0..sv[0] {
+    let m = su[0]
+    let n = sv[0]
+    let d = su[1]
+    let uv = u.values()
+    let vv = v.values()
+    let best_sq: f64 = 0.0
+    for i in 0..m {
+        let nearest_sq = std.f64.INFINITY
+        let urow = i * d
+        for j in 0..n {
+            let vrow = j * d
             let s: f64 = 0.0
-            for c in 0..su[1] {
-                let d = u.values()[i * su[1] + c] - v.values()[j * sv[1] + c]
-                s += d * d
+            for c in 0..d {
+                let diff = uv[urow + c] - vv[vrow + c]
+                s += diff * diff
             }
-            nearest = std.f64.min(nearest, s.sqrt())
+            if s < nearest_sq {
+                nearest_sq = s
+                if nearest_sq <= best_sq { break }
+            }
         }
-        best = std.f64.max(best, nearest)
+        if nearest_sq > best_sq && nearest_sq.is_finite() { best_sq = nearest_sq }
     }
-    best
+    best_sq.sqrt()
 }
 
 pub fn jensenshannon(p: [f64], q: [f64]) -> f64 fails { Error } {
     same_len(p.len(), q.len())?
     let m: Vec<f64> = [0.5 * (p[i] + q[i]) for i in 0..p.len()]
-    (0.5 * js_kl(p, m)? + 0.5 * js_kl(q, m)?).sqrt()
+    std.f64.max(0.5 * js_kl(p, m)? + 0.5 * js_kl(q, m)?, 0.0).sqrt()
 }
 priv fn js_kl(p: [f64], q: [f64]) -> f64 fails { Error } {
     let s: f64 = 0.0
@@ -60,7 +72,6 @@ priv fn js_kl(p: [f64], q: [f64]) -> f64 fails { Error } {
 
 pub fn yule(u: [f64], v: [f64]) -> f64 fails { Error } {
     let (ntf, nft, ntt, nff) = bool_counts(u, v)?
-    let _ = nff
     let denom = ntt * nff + ntf * nft
     if denom == 0.0 { 0.0 } else { 2.0 * ntf * nft / denom }
 }
@@ -105,8 +116,6 @@ priv fn bool_counts(u: [f64], v: [f64]) -> (f64, f64, f64, f64) fails { Error } 
 }
 
 pub fn num_obs_y(y: [f64]) -> u64 {
-    // condensed length n(n-1)/2 => n
-    let n: f64 = 1.0
     // solve n(n-1)/2 = len
     let d = 1.0 + 8.0 * y.len().to_f64()
     ((1.0 + d.sqrt()) / 2.0).round().to_u64()
@@ -135,13 +144,17 @@ pub fn is_valid_dm(d: arr.Array<f64>) -> bool {
 pub fn mahalanobis(u: [f64], v: [f64], vi: arr.Array<f64>) -> f64 fails { Error } {
     same_len(u.len(), v.len())?
     let sh = vi.shape()
-    need(sh.len() == 2 && sh[0] == u.len() && sh[1] == u.len(), "vi")?
-    let delta: Vec<f64> = [u[i] - v[i] for i in 0..u.len()]
-    let tmp: Vec<f64> = [0.0 for _ in 0..u.len()]
-    for i in 0..u.len() { for j in 0..u.len() { tmp[i] += vi.values()[i * u.len() + j] * delta[j] } }
+    let n = u.len()
+    need(sh.len() == 2 && sh[0] == n && sh[1] == n, "vi")?
+    let viv = vi.values()
     let s: f64 = 0.0
-    for i in 0..u.len() { s += delta[i] * tmp[i] }
-    s.sqrt()
+    for i in 0..n {
+        let di = u[i] - v[i]
+        let row: f64 = 0.0
+        for j in 0..n { row += viv[i * n + j] * (u[j] - v[j]) }
+        s += di * row
+    }
+    std.f64.max(s, 0.0).sqrt()
 }
 
 pub fn procrustes(a: arr.Array<f64>, b: arr.Array<f64>) -> f64 fails { Error, arr.Error } {

@@ -94,10 +94,25 @@ pub fn solve_toeplitz(c: [f64], r: [f64], b: [f64]) -> Vec<f64> fails { Error, a
 
 pub fn solve_circulant(c: [f64], b: [f64]) -> Vec<f64> fails { Error, arr.Error } {
     same_len(c.len(), b.len())?
-    need(!c.is_empty(), "c")?
-    let a = circulant(c)?
-    let bb = arr.from_vec(b.to_vec(), [b.len()])?
-    linalg_solve(a, bb)?.values().to_vec()
+    let n = c.len()
+    need(n > 0, "c")?
+    if n == 1 {
+        if c[0] == 0.0 { fail Error.Singular }
+        return [b[0] / c[0]]
+    }
+    let fc = rfft(c)
+    let fb = rfft(b)
+    let q: Vec<Complex> = Vec.with_capacity<Complex>(n)
+    for k in 0..n {
+        let den = fc[k].re * fc[k].re + fc[k].im * fc[k].im
+        if den == 0.0 { fail Error.Singular }
+        q.push(Complex {
+            re: (fb[k].re * fc[k].re + fb[k].im * fc[k].im) / den,
+            im: (fb[k].im * fc[k].re - fb[k].re * fc[k].im) / den,
+        })
+    }
+    let x = ifft(q)
+    [z.re for z in x]
 }
 
 pub fn khatri_rao(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
