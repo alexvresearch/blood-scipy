@@ -94,14 +94,21 @@ pub fn binary_fill_holes(img: arr.Array<bool>) -> arr.Array<bool> fails { Error,
         let _ = stack.pop() ?? 0
         let r = i / cols
         let c = i % cols
-        let nbr: [(i64, i64)] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-        for (dr, dc) in nbr {
-            let rr = r.to_i64() + dr
-            let cc = c.to_i64() + dc
-            if rr >= 0 && cc >= 0 && rr < rows.to_i64() && cc < cols.to_i64() {
-                let j = rr.to_u64() * cols + cc.to_u64()
-                if !seen[j] && !src[j] { seen[j] = true; stack.push(j) }
-            }
+        if r > 0 {
+            let j = i - cols
+            if !seen[j] && !src[j] { seen[j] = true; stack.push(j) }
+        }
+        if r + 1 < rows {
+            let j = i + cols
+            if !seen[j] && !src[j] { seen[j] = true; stack.push(j) }
+        }
+        if c > 0 {
+            let j = i - 1
+            if !seen[j] && !src[j] { seen[j] = true; stack.push(j) }
+        }
+        if c + 1 < cols {
+            let j = i + 1
+            if !seen[j] && !src[j] { seen[j] = true; stack.push(j) }
         }
     }
     let out: Vec<bool> = [src[i] || !seen[i] for i in 0..rows * cols]
@@ -111,10 +118,10 @@ pub fn binary_fill_holes(img: arr.Array<bool>) -> arr.Array<bool> fails { Error,
 pub fn histogram(img: arr.Array<f64>, min: f64, max: f64, bins: u64) -> Vec<u64> fails { Error } {
     need(bins > 0 && max > min, "bins")?
     let out: Vec<u64> = [0 for _ in 0..bins]
-    let width = (max - min) / bins.to_f64()
+    let inv_width = bins.to_f64() / (max - min)
     for v in img.values() {
         if v < min || v > max { continue }
-        let k = if v == max { bins - 1 } else { ((v - min) / width).floor().to_u64() }
+        let k = if v == max { bins - 1 } else { ((v - min) * inv_width).floor().to_u64() }
         if k < bins { out[k] += 1 }
     }
     move out
