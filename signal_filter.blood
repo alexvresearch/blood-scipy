@@ -5,8 +5,15 @@ priv fn c_add(a: Complex, b: Complex) -> Complex { Complex { re: a.re + b.re, im
 priv fn c_sub(a: Complex, b: Complex) -> Complex { Complex { re: a.re - b.re, im: a.im - b.im } }
 priv fn c_scale(a: Complex, s: f64) -> Complex { Complex { re: a.re * s, im: a.im * s } }
 priv fn c_div(a: Complex, b: Complex) -> Complex {
-    let d = b.re * b.re + b.im * b.im
-    Complex { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }
+    if b.re.abs() >= b.im.abs() {
+        let r = b.im / b.re
+        let den = b.re + b.im * r
+        Complex { re: (a.re + a.im * r) / den, im: (a.im - a.re * r) / den }
+    } else {
+        let r = b.re / b.im
+        let den = b.im + b.re * r
+        Complex { re: (a.re * r + a.im) / den, im: (a.im * r - a.re) / den }
+    }
 }
 priv fn c_neg(a: Complex) -> Complex { Complex { re: -a.re, im: -a.im } }
 priv fn asinh_sig(x: f64) -> f64 {
@@ -119,10 +126,8 @@ pub fn lfilter_zi(b: [f64], a: [f64]) -> Vec<f64> fails { Error, arr.Error } {
     // I - companion(a).T
     for i in 0..m {
         for j in 0..m {
-            let comp = if j == 0 { -aa[i + 1] } else if i + 1 == j { 1.0 } else { 0.0 }
             // companion.T: first column -a[1:], superdiagonal 1
             let ct = if j == 0 { -aa[i + 1] } else if j == i + 1 { 1.0 } else { 0.0 }
-            let _ = comp
             mat[i * m + j] = (if i == j { 1.0 } else { 0.0 }) - ct
         }
     }
