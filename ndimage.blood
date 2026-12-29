@@ -25,15 +25,35 @@ pub fn convolve1d(x: [f64], kernel: [f64], mode: Boundary = .Reflect) -> Vec<f64
     let n = x.len()
     let k = kernel.len()
     need(k > 0, "kernel")?
+    if n == 0 { return [] }
     let origin = (k / 2).to_i64()
-    let out: Vec<f64> = [0.0 for _ in 0..n]
-    for i in 0..n {
+    let right_pad = k.to_i64() - 1 - origin
+    let mid_start = std.num.min(right_pad.to_u64(), n)
+    let mid_end = if n > origin.to_u64() { std.num.max(mid_start, n - origin.to_u64()) } else { mid_start }
+    let rev: Vec<f64> = [kernel[k - 1 - j] for j in 0..k]
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    for i in 0..mid_start {
         let acc: f64 = 0.0
         for j in 0..k {
             let pos = i.to_i64() + origin - j.to_i64()
             if sample_index(pos, n, mode) is .Some(idx) { acc += x[idx] * kernel[j] }
         }
-        out[i] = acc
+        out.push(acc)
+    }
+    let off = right_pad.to_u64()
+    for i in mid_start..mid_end {
+        let win = x[i - off..i - off + k]
+        let acc: f64 = 0.0
+        for j in 0..k { acc += win[j] * rev[j] }
+        out.push(acc)
+    }
+    for i in mid_end..n {
+        let acc: f64 = 0.0
+        for j in 0..k {
+            let pos = i.to_i64() + origin - j.to_i64()
+            if sample_index(pos, n, mode) is .Some(idx) { acc += x[idx] * kernel[j] }
+        }
+        out.push(acc)
     }
     move out
 }
