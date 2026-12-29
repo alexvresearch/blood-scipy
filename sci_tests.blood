@@ -466,6 +466,12 @@ test "rosen_hess_prod, wasserstein_distance, large cosine_dist, and rk45 fsal" {
     assert close(cosine_dist([1e200, 2e200], [1e200, 2e200])?, 0.0, 1e-12)
     let (ts, ys) = solve_ivp_rk45(0.0, 1.0, [1.0], 1e-8, 1e-10) { _, y => [y[0]] }?
     assert ts.len() > 2 && close(ys[ys.len() - 1][0], 1.0f64.exp(), 1e-7)
+    let sa = CsrMatrix.from_dense(arr.from_vec<f64>([1.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0, -4.0, 0.0], [3, 3])?)?
+    let sb = CsrMatrix.from_dense(arr.from_vec<f64>([0.0, 5.0, -2.0, 0.0, 0.0, 0.0, 1.0, 4.0, 6.0], [3, 3])?)?
+    let sc = sa.add(sb)?
+    assert sc.nnz() == 4
+    let sd = sc.to_dense()?.values().to_vec()
+    assert sd == [1.0, 5.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 6.0]
 }
 
 

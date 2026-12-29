@@ -157,10 +157,50 @@ pub fn CsrMatrix.eye(n: u64) -> CsrMatrix {
 pub fn CsrMatrix.add(a: CsrMatrix, b: CsrMatrix) -> CsrMatrix fails { Error } {
     same_len(a.rows, b.rows)?
     same_len(a.cols, b.cols)?
-    let dense = a.to_dense()?.values().to_vec()
-    let other = b.to_dense()?
-    for i in 0..dense.len() { dense[i] += other.values()[i] }
-    try { CsrMatrix.from_dense(arr.from_vec(move dense, [a.rows, a.cols])?)? } catch { _ => fail Error.BadArgument { name: "shape" } }
+    let est = a.data.len() + b.data.len()
+    let indptr: Vec<u64> = Vec.with_capacity<u64>(a.rows + 1)
+    let indices: Vec<u64> = Vec.with_capacity<u64>(est)
+    let data: Vec<f64> = Vec.with_capacity<f64>(est)
+    indptr.push(0u64)
+    for i in 0..a.rows {
+        let pa = a.indptr[i]
+        let ea = a.indptr[i + 1]
+        let pb = b.indptr[i]
+        let eb = b.indptr[i + 1]
+        while pa < ea && pb < eb {
+            let ca = a.indices[pa]
+            let cb = b.indices[pb]
+            if ca < cb {
+                indices.push(ca)
+                data.push(a.data[pa])
+                pa += 1
+            } else if cb < ca {
+                indices.push(cb)
+                data.push(b.data[pb])
+                pb += 1
+            } else {
+                let s = a.data[pa] + b.data[pb]
+                if s != 0.0 {
+                    indices.push(ca)
+                    data.push(s)
+                }
+                pa += 1
+                pb += 1
+            }
+        }
+        while pa < ea {
+            indices.push(a.indices[pa])
+            data.push(a.data[pa])
+            pa += 1
+        }
+        while pb < eb {
+            indices.push(b.indices[pb])
+            data.push(b.data[pb])
+            pb += 1
+        }
+        indptr.push(data.len())
+    }
+    CsrMatrix { rows: a.rows, cols: a.cols, indptr: move indptr, indices: move indices, data: move data }
 }
 
 /// Sparse direct solve by densifying, then Gaussian elimination (`scipy.sparse.linalg.spsolve` for moderate n).
