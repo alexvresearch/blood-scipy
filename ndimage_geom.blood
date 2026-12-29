@@ -11,7 +11,9 @@ pub fn zoom(img: arr.Array<f64>, factor: u64) -> arr.Array<f64> fails { Error, a
     let src = img.values()
     let out: Vec<f64> = [0.0 for _ in 0..orows * ocols]
     for r in 0..orows {
-        for c in 0..ocols { out[r * ocols + c] = src[(r / factor) * cols + (c / factor)] }
+        let srow = (r / factor) * cols
+        let drow = r * ocols
+        for c in 0..ocols { out[drow + c] = src[srow + (c / factor)] }
     }
     try { arr.from_vec(move out, [orows, ocols])? } catch { _ => fail Error.BadArgument { name: "img" } }
 }
@@ -29,24 +31,21 @@ pub fn rotate(img: arr.Array<f64>, angle: f64) -> arr.Array<f64> fails { Error, 
         let out: Vec<f64> = [src[(rows * cols - 1 - i)] for i in 0..rows * cols]
         return try { arr.from_vec(move out, [rows, cols])? } catch { _ => fail Error.BadArgument { name: "img" } }
     }
-    let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
-    if turns == 1 {
-        // 90 CCW: output shape cols x rows
-        let orows = cols
-        let ocols = rows
-        let buf: Vec<f64> = [0.0 for _ in 0..orows * ocols]
-        for r in 0..rows {
-            for c in 0..cols { buf[(cols - 1 - c) * ocols + r] = src[r * cols + c] }
-        }
-        return try { arr.from_vec(move buf, [orows, ocols])? } catch { _ => fail Error.BadArgument { name: "img" } }
-    }
     let orows = cols
     let ocols = rows
     let buf: Vec<f64> = [0.0 for _ in 0..orows * ocols]
-    for r in 0..rows {
-        for c in 0..cols { buf[c * ocols + (rows - 1 - r)] = src[r * cols + c] }
+    if turns == 1 {
+        // 90 CCW: output shape cols x rows
+        for r in 0..rows {
+            let srow = r * cols
+            for c in 0..cols { buf[(cols - 1 - c) * ocols + r] = src[srow + c] }
+        }
+    } else {
+        for r in 0..rows {
+            let srow = r * cols
+            for c in 0..cols { buf[c * ocols + (rows - 1 - r)] = src[srow + c] }
+        }
     }
-    let _ = out
     try { arr.from_vec(move buf, [orows, ocols])? } catch { _ => fail Error.BadArgument { name: "img" } }
 }
 
@@ -58,11 +57,14 @@ pub fn shift(img: arr.Array<f64>, dr: i64, dc: i64) -> arr.Array<f64> fails { Er
     let src = img.values()
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
     for r in 0..rows {
+        let drow = r * cols
+        let sr = r.to_i64() - dr
+        if sr < 0 || sr >= rows.to_i64() { continue }
+        let srow = sr.to_u64() * cols
         for c in 0..cols {
-            let sr = r.to_i64() - dr
             let sc = c.to_i64() - dc
-            if sr >= 0 && sc >= 0 && sr < rows.to_i64() && sc < cols.to_i64() {
-                out[r * cols + c] = src[sr.to_u64() * cols + sc.to_u64()]
+            if sc >= 0 && sc < cols.to_i64() {
+                out[drow + c] = src[srow + sc.to_u64()]
             }
         }
     }
@@ -77,12 +79,13 @@ pub fn roberts(img: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error }
     let src = img.values()
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
     for r in 0..rows {
+        let row = r * cols
         for c in 0..cols {
-            let a = src[r * cols + c]
-            let b = if r + 1 < rows && c + 1 < cols { src[(r + 1) * cols + c + 1] } else { 0.0 }
-            let d = if r + 1 < rows { src[(r + 1) * cols + c] } else { 0.0 }
-            let e = if c + 1 < cols { src[r * cols + c + 1] } else { 0.0 }
-            out[r * cols + c] = ((a - b) * (a - b) + (d - e) * (d - e)).sqrt()
+            let a = src[row + c]
+            let b = if r + 1 < rows && c + 1 < cols { src[row + cols + c + 1] } else { 0.0 }
+            let d = if r + 1 < rows { src[row + cols + c] } else { 0.0 }
+            let e = if c + 1 < cols { src[row + c + 1] } else { 0.0 }
+            out[row + c] = (a - b).hypot(d - e)
         }
     }
     try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
@@ -96,21 +99,31 @@ pub fn distance_transform_edt(img: arr.Array<bool>) -> arr.Array<f64> fails { Er
     let src = img.values()
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
     for r in 0..rows {
+        let rf = r.to_f64()
+        let row = r * cols
         for c in 0..cols {
-            if !src[r * cols + c] { continue }
-            let best = std.f64.INFINITY
+            if !src[row + c] { continue }
+            let cf = c.to_f64()
+            let best_sq = std.f64.INFINITY
             for rr in 0..rows {
+                let dr = rf - rr.to_f64()
+                let dr2 = dr * dr
+                if dr2 >= best_sq { continue }
+                let rrow = rr * cols
                 for cc in 0..cols {
-                    if src[rr * cols + cc] { continue }
-                    let d = ((r.to_f64() - rr.to_f64()) * (r.to_f64() - rr.to_f64()) + (c.to_f64() - cc.to_f64()) * (c.to_f64() - cc.to_f64())).sqrt()
-                    best = std.f64.min(best, d)
+                    if src[rrow + cc] { continue }
+                    let dc = cf - cc.to_f64()
+                    let d2 = dr2 + dc * dc
+                    if d2 < best_sq { best_sq = d2 }
                 }
             }
             // distance to background; if no background, distance to the exterior border
-            if best == std.f64.INFINITY {
-                best = std.f64.min(std.f64.min(r.to_f64() + 1.0, rows.to_f64() - r.to_f64()), std.f64.min(c.to_f64() + 1.0, cols.to_f64() - c.to_f64()))
+            let best = if best_sq == std.f64.INFINITY {
+                std.f64.min(std.f64.min(rf + 1.0, rows.to_f64() - rf), std.f64.min(cf + 1.0, cols.to_f64() - cf))
+            } else {
+                best_sq.sqrt()
             }
-            out[r * cols + c] = best
+            out[row + c] = best
         }
     }
     try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }
@@ -204,20 +217,22 @@ pub fn rank_filter(img: arr.Array<f64>, rank: i64, size: u64) -> arr.Array<f64> 
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
     let nwin = size * size
     let rr = if rank < 0 { (nwin.to_i64() + rank).to_u64() } else { rank.to_u64() }
+    let win: Vec<f64> = [0.0 for _ in 0..nwin]
     for r in 0..rows {
+        let row = r * cols
         for c in 0..cols {
-            let win: Vec<f64> = []
+            let w: u64 = 0
             for dr in 0..size {
+                let sr = sample_index(r.to_i64() + dr.to_i64() - half, rows, .Reflect)
                 for dc in 0..size {
-                    let sr = sample_index(r.to_i64() + dr.to_i64() - half, rows, .Reflect)
                     let sc = sample_index(c.to_i64() + dc.to_i64() - half, cols, .Reflect)
-                    let v = match (sr, sc) { (.Some(a), .Some(b)) => src[a * cols + b], _ => 0.0 }
-                    win.push(v)
+                    win[w] = match (sr, sc) { (.Some(a), .Some(b)) => src[a * cols + b], _ => 0.0 }
+                    w += 1
                 }
             }
             std.slice.sort_by(mut win) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
             let idx = std.num.min(rr, win.len() - 1)
-            out[r * cols + c] = win[idx]
+            out[row + c] = win[idx]
         }
     }
     try { arr.from_vec(move out, sh)? } catch { _ => fail Error.BadArgument { name: "img" } }

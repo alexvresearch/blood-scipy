@@ -32,7 +32,29 @@ pub fn krogh_interpolate(xs: [f64], ys: [f64], q: [f64]) -> Vec<f64> fails { Err
 }
 
 pub fn lagrange(xs: [f64], ys: [f64], q: [f64]) -> Vec<f64> fails { Error } {
-    [barycentric_interpolate(xs, ys, v)? for v in q]
+    let n = xs.len()
+    same_len(n, ys.len())?
+    need(n >= 1, "xs")?
+    let ws: Vec<f64> = Vec.with_capacity<f64>(n)
+    for j in 0..n {
+        let w: f64 = 1.0
+        for k in 0..n { if k != j { w /= xs[j] - xs[k] } }
+        ws.push(w)
+    }
+    let out: Vec<f64> = Vec.with_capacity<f64>(q.len())
+    for v in q {
+        let hit = false
+        let num: f64 = 0.0
+        let den: f64 = 0.0
+        for j in 0..n {
+            if v == xs[j] { out.push(ys[j]); hit = true; break }
+            let t = ws[j] / (v - xs[j])
+            num += t * ys[j]
+            den += t
+        }
+        if !hit { out.push(num / den) }
+    }
+    move out
 }
 
 pub fn barycentric_interpolator(xs: [f64], ys: [f64], q: f64) -> f64 fails { Error } {

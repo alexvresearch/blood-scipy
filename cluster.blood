@@ -5,16 +5,23 @@ namespace sci
 pub fn vq(obs: arr.Array<f64>, codes: arr.Array<f64>) -> (Vec<u64>, Vec<f64>) fails { Error } {
     let so = obs.shape(); let sc = codes.shape()
     need(so.len() == 2 && sc.len() == 2 && so[1] == sc[1] && sc[0] > 0, "obs")?
-    let idx: Vec<u64> = []
-    let dist: Vec<f64> = []
-    for i in 0..so[0] {
+    let n = so[0]
+    let m = sc[0]
+    let d = so[1]
+    let ov = obs.values()
+    let cv = codes.values()
+    let idx: Vec<u64> = Vec.with_capacity<u64>(n)
+    let dist: Vec<f64> = Vec.with_capacity<f64>(n)
+    for i in 0..n {
+        let oi = i * d
         let best: u64 = 0
         let best_d = std.f64.INFINITY
-        for k in 0..sc[0] {
+        for k in 0..m {
+            let ck = k * d
             let s: f64 = 0.0
-            for c in 0..so[1] {
-                let d = obs.values()[i * so[1] + c] - codes.values()[k * so[1] + c]
-                s += d * d
+            for c in 0..d {
+                let diff = ov[oi + c] - cv[ck + c]
+                s += diff * diff
             }
             if s < best_d { best_d = s; best = k }
         }
@@ -29,22 +36,29 @@ pub fn kmeans(obs: arr.Array<f64>, init: arr.Array<f64>, max_iter: u64 = 20) -> 
     let codes = init.values().to_vec()
     let k = init.shape()[0]
     let d = init.shape()[1]
+    let n = obs.shape()[0]
+    let ov = obs.values()
     for _ in 0..max_iter {
         let current = try { arr.from_vec(codes.clone(), [k, d])? } catch { _ => fail Error.BadArgument { name: "init" } }
         let (idx, _) = vq(obs, current)?
         let next: Vec<f64> = [0.0 for _ in 0..k * d]
         let counts: Vec<u64> = [0 for _ in 0..k]
-        for i in 0..obs.shape()[0] {
-            counts[idx[i]] += 1
-            for c in 0..d { next[idx[i] * d + c] += obs.values()[i * d + c] }
+        for i in 0..n {
+            let ci = idx[i]
+            counts[ci] += 1
+            let noff = ci * d
+            let ooff = i * d
+            for c in 0..d { next[noff + c] += ov[ooff + c] }
         }
         let moved = false
         for j in 0..k {
             if counts[j] == 0 { continue }
+            let inv_c = 1.0 / counts[j].to_f64()
+            let joff = j * d
             for c in 0..d {
-                let v = next[j * d + c] / counts[j].to_f64()
-                if (v - codes[j * d + c]).abs() > 1e-12 { moved = true }
-                codes[j * d + c] = v
+                let v = next[joff + c] * inv_c
+                if (v - codes[joff + c]).abs() > 1e-12 { moved = true }
+                codes[joff + c] = v
             }
         }
         if !moved { break }
@@ -71,43 +85,46 @@ fn linkage(obs: arr.Array<f64>, complete: bool) -> arr.Array<f64> fails { Error 
     let n = sh[0]
     let dist = squareform(pdist_euclidean(obs)?, n)?
     let point = dist.values()
-    let members: Vec<Vec<u64>> = [[i] for i in 0..n]
-    let active: Vec<bool> = [true for _ in 0..2 * n]
-    let size: Vec<u64> = [1 for _ in 0..n]
-    for _ in n..2 * n { size.push(0) }
-    let out: Vec<f64> = []
+    let stride = 2 * n
+    let d: Vec<f64> = [0.0 for _ in 0..stride * stride]
+    for i in 0..n {
+        let src = i * n
+        let dst = i * stride
+        for j in 0..n { d[dst + j] = point[src + j] }
+    }
+    let active: Vec<bool> = [i < n for i in 0..stride]
+    let size: Vec<u64> = [if i < n { 1 } else { 0 } for i in 0..stride]
+    let out: Vec<f64> = Vec.with_capacity<f64>((n - 1) * 4)
     for step in 0..n - 1 {
+        let limit = n + step
         let best = std.f64.INFINITY
         let ia: u64 = 0
         let ib: u64 = 0
-        for i in 0..n + step {
+        for i in 0..limit {
             if !active[i] { continue }
-            for j in i + 1..n + step {
+            let row = i * stride
+            for j in i + 1..limit {
                 if !active[j] { continue }
-                let dij = cluster_pair(point, n, members[i], members[j], complete)
+                let dij = d[row + j]
                 if dij < best { best = dij; ia = i; ib = j }
             }
         }
         if ia > ib { let t = ia; ia = ib; ib = t }
-        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push((size[ia] + size[ib]).to_f64())
+        let st = size[ia] + size[ib]
+        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push(st.to_f64())
         active[ia] = false; active[ib] = false
-        let nid = n + step
-        let merged = members[ia].clone()
-        for p in members[ib] { merged.push(p) }
-        members.push(move merged)
+        let nid = limit
+        let row_a = ia * stride
+        let row_b = ib * stride
+        let row_n = nid * stride
+        for k in 0..limit {
+            if !active[k] { continue }
+            let dk = if complete { std.f64.max(d[row_a + k], d[row_b + k]) } else { std.f64.min(d[row_a + k], d[row_b + k]) }
+            d[row_n + k] = dk
+            d[k * stride + nid] = dk
+        }
         active[nid] = true
-        size[nid] = size[ia] + size[ib]
+        size[nid] = st
     }
     try { arr.from_vec(move out, [n - 1, 4])? } catch { _ => fail Error.BadArgument { name: "obs" } }
-}
-
-fn cluster_pair(point: [f64], n: u64, a: [u64], b: [u64], complete: bool) -> f64 {
-    let best = if complete { 0.0 } else { std.f64.INFINITY }
-    for i in a {
-        for j in b {
-            let d = point[i * n + j]
-            if complete { best = std.f64.max(best, d) } else { best = std.f64.min(best, d) }
-        }
-    }
-    best
 }
