@@ -12,37 +12,45 @@ pub fn linalg_solve(a: arr.Array<f64>, b: arr.Array<f64>) -> arr.Array<f64> fail
     let m = a.values().to_vec()
     let x = b.values().to_vec()
     for k in 0..n {
+        let krow = k * n
         let piv = k
         for i in k + 1..n { if m[i * n + k].abs() > m[piv * n + k].abs() { piv = i } }
-        if m[piv * n + k] == 0.0 { fail arr.Error.Singular }
+        let prow = piv * n
+        if m[prow + k] == 0.0 { fail arr.Error.Singular }
+        let kcol = k * cols
         if piv != k {
             for j in 0..n {
-                let t = m[k * n + j]
-                m[k * n + j] = m[piv * n + j]
-                m[piv * n + j] = t
+                let t = m[krow + j]
+                m[krow + j] = m[prow + j]
+                m[prow + j] = t
             }
+            let pcol = piv * cols
             for j in 0..cols {
-                let t = x[k * cols + j]
-                x[k * cols + j] = x[piv * cols + j]
-                x[piv * cols + j] = t
+                let t = x[kcol + j]
+                x[kcol + j] = x[pcol + j]
+                x[pcol + j] = t
             }
         }
-        let pivot = m[k * n + k]
+        let inv_piv = 1.0 / m[krow + k]
         for i in k + 1..n {
-            let r = m[i * n + k] / pivot
-            for j in k + 1..n { m[i * n + j] -= r * m[k * n + j] }
-            for j in 0..cols { x[i * cols + j] -= r * x[k * cols + j] }
+            let irow = i * n
+            let icol = i * cols
+            let r = m[irow + k] * inv_piv
+            for j in k + 1..n { m[irow + j] -= r * m[krow + j] }
+            for j in 0..cols { x[icol + j] -= r * x[kcol + j] }
         }
     }
     let back = n
     while back > 0 {
         back -= 1
         let i = back
-        let diag = m[i * n + i]
+        let irow = i * n
+        let icol = i * cols
+        let inv_diag = 1.0 / m[irow + i]
         for col in 0..cols {
-            let s = x[i * cols + col]
-            for k in i + 1..n { s -= m[i * n + k] * x[k * cols + col] }
-            x[i * cols + col] = s / diag
+            let s = x[icol + col]
+            for k in i + 1..n { s -= m[irow + k] * x[k * cols + col] }
+            x[icol + col] = s * inv_diag
         }
     }
     arr.from_vec(move x, bsh)?
@@ -65,19 +73,23 @@ pub fn solve_triangular(t: arr.Array<f64>, b: [f64], lower: bool = false) -> Vec
     let x: Vec<f64> = [0.0 for _ in 0..n]
     if lower {
         for i in 0..n {
+            let irow = i * n
             let s = b[i]
-            for j in 0..i { s -= a[i * n + j] * x[j] }
-            if a[i * n + i] == 0.0 { fail Error.Singular }
-            x[i] = s / a[i * n + i]
+            for j in 0..i { s -= a[irow + j] * x[j] }
+            let diag = a[irow + i]
+            if diag == 0.0 { fail Error.Singular }
+            x[i] = s / diag
         }
     } else {
         let i = n
         while i > 0 {
             i -= 1
+            let irow = i * n
             let s = b[i]
-            for j in i + 1..n { s -= a[i * n + j] * x[j] }
-            if a[i * n + i] == 0.0 { fail Error.Singular }
-            x[i] = s / a[i * n + i]
+            for j in i + 1..n { s -= a[irow + j] * x[j] }
+            let diag = a[irow + i]
+            if diag == 0.0 { fail Error.Singular }
+            x[i] = s / diag
         }
     }
     move x
@@ -85,7 +97,14 @@ pub fn solve_triangular(t: arr.Array<f64>, b: [f64], lower: bool = false) -> Vec
 
 fn matmul_nn(a: [f64], b: [f64], n: u64) -> Vec<f64> {
     let out: Vec<f64> = [0.0 for _ in 0..n * n]
-    for i in 0..n { for k in 0..n { let aik = a[i * n + k]; for j in 0..n { out[i * n + j] += aik * b[k * n + j] } } }
+    for i in 0..n {
+        let irow = i * n
+        for k in 0..n {
+            let aik = a[irow + k]
+            let krow = k * n
+            for j in 0..n { out[irow + j] += aik * b[krow + j] }
+        }
+    }
     move out
 }
 
@@ -94,21 +113,25 @@ pub fn expm(a: arr.Array<f64>) -> arr.Array<f64> fails { Error, arr.Error } {
     let sh = a.shape()
     need(sh.len() == 2 && sh[0] == sh[1], "a")?
     let n = sh[0]
+    let av = a.values()
     let inf: f64 = 0.0
     for i in 0..n {
+        let irow = i * n
         let s: f64 = 0.0
-        for j in 0..n { s += a.values()[i * n + j].abs() }
+        for j in 0..n { s += av[irow + j].abs() }
         inf = std.f64.max(inf, s)
     }
     let sq: u64 = 0
-    let scaled = a.values().to_vec()
+    let scaled = av.to_vec()
     while inf > 0.5 { inf *= 0.5; sq += 1; for i in 0..scaled.len() { scaled[i] *= 0.5 } }
-    let ident: Vec<f64> = [if i / n == i % n { 1.0 } else { 0.0 } for i in 0..n * n]
+    let ident: Vec<f64> = [0.0 for _ in 0..n * n]
+    for i in 0..n { ident[i * n + i] = 1.0 }
     let term = ident.clone()
     let acc = ident.clone()
     for k in 1u64..19 {
         term = matmul_nn(term, scaled, n)
-        for i in 0..term.len() { term[i] /= k.to_f64(); acc[i] += term[i] }
+        let inv_k = 1.0 / k.to_f64()
+        for i in 0..term.len() { term[i] *= inv_k; acc[i] += term[i] }
     }
     for _ in 0..sq { acc = matmul_nn(acc, acc, n) }
     arr.from_vec(move acc, [n, n])?
