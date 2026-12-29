@@ -387,3 +387,47 @@ test "expn, log1mexp, and trigamma stay accurate" {
         assert close(back[i].re, sig[i].re, 1e-10) && close(back[i].im, sig[i].im, 1e-10)
     }
 }
+
+test "toeplitz levinson-durbin, large-n binomial, and relfreq" {
+    let sc: [f64] = [4.0, 1.0, 0.5, 0.2]
+    let sb: [f64] = [1.0, 2.0, 3.0, 4.0]
+    let sx = solve_toeplitz(sc, sc, sb)?
+    let st = toeplitz(sc, sc)?.values().to_vec()
+    for i in 0u64..4 {
+        let s: f64 = 0.0
+        for j in 0u64..4 { s += st[i * 4 + j] * sx[j] }
+        assert close(s, sb[i], 1e-11)
+    }
+
+    let nc: [f64] = [2.0, 1.0, 0.5, 0.25]
+    let nr: [f64] = [2.0, 0.3, -0.1, 0.4]
+    let nb: [f64] = [1.0, -1.0, 2.0, 0.5]
+    let nx = solve_toeplitz(nc, nr, nb)?
+    let nt = toeplitz(nc, nr)?.values().to_vec()
+    for i in 0u64..4 {
+        let s: f64 = 0.0
+        for j in 0u64..4 { s += nt[i * 4 + j] * nx[j] }
+        assert close(s, nb[i], 1e-11)
+    }
+
+    // Leading 2x2 minor is zero (1*1 - 1*1 == 0); fallback must still solve it.
+    let fc: [f64] = [1.0, 1.0, 2.0]
+    let fr: [f64] = [1.0, 1.0, 0.0]
+    let fb: [f64] = [1.0, 2.0, 5.0]
+    let fx = solve_toeplitz(fc, fr, fb)?
+    let ft = toeplitz(fc, fr)?.values().to_vec()
+    for i in 0u64..3 {
+        let s: f64 = 0.0
+        for j in 0u64..3 { s += ft[i * 3 + j] * fx[j] }
+        assert close(s, fb[i], 1e-11)
+    }
+
+    assert close(binom_pmf(500, 1000, 0.5), 0.0252250181783608, 1e-10)
+    assert close(binom_cdf(480, 1000, 0.5), 0.10872414660207047, 1e-10)
+    assert close(bdtrc(520, 1000, 0.5), 0.09738316423088274, 1e-10)
+    assert close(bdtrc(600, 1000, 0.5), 9.008412706280358e-11, 1e-18)
+
+    let rf = relfreq([0.0, 1.0, 2.0, 3.0, 4.0], 2)?
+    assert rf.len() == 2 && close(rf[0], 0.4, 1e-12) && close(rf[1], 0.6, 1e-12)
+}
+

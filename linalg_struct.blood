@@ -87,6 +87,59 @@ pub fn fractional_matrix_power(a: arr.Array<f64>, p: f64) -> arr.Array<f64> fail
 pub fn solve_toeplitz(c: [f64], r: [f64], b: [f64]) -> Vec<f64> fails { Error, arr.Error } {
     need(!c.is_empty() && c.len() == r.len() && c.len() == b.len() && c[0] == r[0] && c[0] != 0.0, "c")?
     let n = c.len()
+    if n == 1 { return [b[0] / c[0]] }
+    let inv0 = 1.0 / c[0]
+    let f: Vec<f64> = [inv0]
+    let g: Vec<f64> = [inv0]
+    let x: Vec<f64> = [b[0] * inv0]
+    let sym = true
+    for i in 1..n { if c[i] != r[i] { sym = false; break } }
+    let ok = true
+    for m in 1..n {
+        let ef: f64 = 0.0
+        for i in 0..m { ef += c[m - i] * f[i] }
+        let eb: f64 = if sym {
+            ef
+        } else {
+            let s: f64 = 0.0
+            for i in 0..m { s += r[i + 1] * g[i] }
+            s
+        }
+        let det = 1.0 - ef * eb
+        if det.abs() < 1e-14 { ok = false; break }
+        let inv_det = 1.0 / det
+        let f_new: Vec<f64> = Vec.with_capacity<f64>(m + 1)
+        let g_new: Vec<f64> = if sym { [] } else { Vec.with_capacity<f64>(m + 1) }
+        if sym {
+            f_new.push(inv_det * f[0])
+            for i in 1..m {
+                f_new.push(inv_det * (f[i] - ef * f[m - i]))
+            }
+            f_new.push(inv_det * (-ef * f[0]))
+        } else {
+            f_new.push(inv_det * f[0])
+            g_new.push(inv_det * (-eb * f[0]))
+            for i in 1..m {
+                f_new.push(inv_det * (f[i] - ef * g[i - 1]))
+                g_new.push(inv_det * (g[i - 1] - eb * f[i]))
+            }
+            f_new.push(inv_det * (-ef * g[m - 1]))
+            g_new.push(inv_det * g[m - 1])
+        }
+        let ex: f64 = 0.0
+        for i in 0..m { ex += c[m - i] * x[i] }
+        let alpha = b[m] - ex
+        if sym {
+            for i in 0..m { x[i] += alpha * f_new[m - i] }
+            x.push(alpha * f_new[0])
+        } else {
+            for i in 0..m { x[i] += alpha * g_new[i] }
+            x.push(alpha * g_new[m])
+        }
+        f = move f_new
+        if !sym { g = move g_new }
+    }
+    if ok { return move x }
     let t = toeplitz(c, r)?
     let bb = arr.from_vec(b.to_vec(), [n])?
     linalg_solve(t, bb)?.values().to_vec()

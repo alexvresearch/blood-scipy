@@ -141,7 +141,13 @@ pub fn euler(n: u64) -> f64 {
 }
 
 pub fn bdtr(k: u64, n: u64, p: f64) -> f64 { binom_cdf(k, n, p) }
-pub fn bdtrc(k: u64, n: u64, p: f64) -> f64 { 1.0 - binom_cdf(k, n, p) }
+pub fn bdtrc(k: u64, n: u64, p: f64) -> f64 {
+    if p < 0.0 || p > 1.0 { return std.f64.NAN }
+    if k >= n { return 0.0 }
+    if p == 0.0 { return 0.0 }
+    if p == 1.0 { return 1.0 }
+    betainc((k + 1).to_f64(), (n - k).to_f64(), p)
+}
 pub fn bdtri(k: u64, n: u64, y: f64) -> f64 {
     let lo = 0.0
     let hi = 1.0
@@ -161,10 +167,10 @@ pub fn fdtrc(dfn: f64, dfd: f64, x: f64) -> f64 { f_sf(x, dfn, dfd) }
 pub fn fdtri(dfn: f64, dfd: f64, y: f64) -> f64 {
     let lo = 0.0
     let hi = 1.0
-    for _ in 0u64..60 { if f_cdf(hi, dfn, dfd) >= 1.0 - y { break }; hi *= 2.0 }
+    for _ in 0u64..60 { if f_sf(hi, dfn, dfd) <= y { break }; hi *= 2.0 }
     for _ in 0u64..80 {
         let mid = 0.5 * (lo + hi)
-        if f_cdf(mid, dfn, dfd) < 1.0 - y { lo = mid } else { hi = mid }
+        if f_sf(mid, dfn, dfd) > y { lo = mid } else { hi = mid }
     }
     0.5 * (lo + hi)
 }

@@ -28,13 +28,23 @@ pub fn poisson_pmf(k: u64, mu: f64) -> f64 {
     (k.to_f64() * mu.ln() - mu - lgamma((k + 1).to_f64())).exp()
 }
 pub fn binom_pmf(k: u64, n: u64, p: f64) -> f64 {
-    if k > n { return 0.0 }
-    comb(n, k) * p.pow(k.to_f64()) * (1.0 - p).pow((n - k).to_f64())
+    if k > n || p < 0.0 || p > 1.0 { return 0.0 }
+    if p == 0.0 { return if k == 0 { 1.0 } else { 0.0 } }
+    if p == 1.0 { return if k == n { 1.0 } else { 0.0 } }
+    if n <= 30 {
+        return comb(n, k) * p.pow(k.to_f64()) * (1.0 - p).pow((n - k).to_f64())
+    }
+    let kf = k.to_f64()
+    let nf = n.to_f64()
+    let log_c = lgamma(nf + 1.0) - lgamma(kf + 1.0) - lgamma(nf - kf + 1.0)
+    (log_c + kf * p.ln() + (nf - kf) * (-p).log1p()).exp()
 }
 pub fn binom_cdf(k: u64, n: u64, p: f64) -> f64 {
-    let s: f64 = 0.0
-    for i in 0..std.num.min(k, n) + 1 { s += binom_pmf(i, n, p) }
-    s
+    if p < 0.0 || p > 1.0 { return std.f64.NAN }
+    if k >= n { return 1.0 }
+    if p == 0.0 { return 1.0 }
+    if p == 1.0 { return 0.0 }
+    betainc((n - k).to_f64(), (k + 1).to_f64(), 1.0 - p)
 }
 
 // --- Descriptive statistics ---

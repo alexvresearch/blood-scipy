@@ -224,7 +224,7 @@ priv fn yeojohnson_one(x: f64, lmb: f64) -> f64 {
     }
 }
 
-pub fn cumfreq(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
+priv fn hist_counts(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
     need(!x.is_empty() && bins > 0, "x")?
     let lo = x[0]
     let hi = x[0]
@@ -236,18 +236,21 @@ pub fn cumfreq(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
         let k = if v == hi { bins - 1 } else { ((v - lo) / width).floor().to_u64() }
         if k < bins { counts[k] += 1.0 }
     }
+    move counts
+}
+
+pub fn cumfreq(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
+    let counts = hist_counts(x, bins)?
     let acc: f64 = 0.0
     for i in 0..bins { acc += counts[i]; counts[i] = acc }
     move counts
 }
 
 pub fn relfreq(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
-    let c = cumfreq(x, bins)?
-    let n = x.len().to_f64()
-    let out: Vec<f64> = [0.0 for _ in 0..bins]
-    let prev = 0.0
-    for i in 0..bins { out[i] = (c[i] - prev) / n; prev = c[i] }
-    move out
+    let counts = hist_counts(x, bins)?
+    let inv_n = 1.0 / x.len().to_f64()
+    for i in 0..bins { counts[i] *= inv_n }
+    move counts
 }
 
 pub fn differential_entropy(x: [f64]) -> f64 fails { Error } {
