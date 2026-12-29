@@ -45,17 +45,36 @@ pub fn erfcx(x: f64) -> f64 {
     z * (1.0 - 0.5 * inv2 + 0.75 * inv2 * inv2 - 1.875 * inv2 * inv2 * inv2)
 }
 pub fn erfi(x: f64) -> f64 {
+    if x.is_nan() { return std.f64.NAN }
+    if x == 0.0 { return 0.0 }
+    if x.is_infinite() { return x }
     let ax = x.abs()
-    let s: f64 = 0.0
-    let term = x
-    s += term
-    let xx = x * x
-    for n in 1u64..80 {
-        term *= xx / n.to_f64()
-        s += term / (2.0 * n.to_f64() + 1.0)
-        if term.abs() < 1e-18 * s.abs() { break }
+    let ans = if ax <= 6.0 {
+        let s: f64 = 0.0
+        let term = ax
+        s += term
+        let xx = ax * ax
+        for n in 1u64..150 {
+            term *= xx / n.to_f64()
+            let add = term / (2.0 * n.to_f64() + 1.0)
+            s += add
+            if add < 1e-18 * s { break }
+        }
+        2.0 / std.f64.PI.sqrt() * s
+    } else {
+        let inv2 = 1.0 / (2.0 * ax * ax)
+        let s: f64 = 1.0
+        let term: f64 = 1.0
+        for k in 1u64..100 {
+            let nxt = term * (2.0 * k.to_f64() - 1.0) * inv2
+            if nxt > term { break }
+            term = nxt
+            s += term
+            if term < 1e-17 * s { break }
+        }
+        (ax * ax - (ax * std.f64.PI.sqrt()).ln()).exp() * s
     }
-    2.0 / std.f64.PI.sqrt() * s
+    if x < 0.0 { -ans } else { ans }
 }
 
 pub fn log_expit(x: f64) -> f64 {
@@ -89,7 +108,18 @@ pub fn huber(delta: f64, r: f64) -> f64 {
     let a = r.abs()
     if a <= delta { 0.5 * a * a } else { delta * (a - 0.5 * delta) }
 }
-pub fn pseudo_huber(delta: f64, r: f64) -> f64 { delta * delta * ((1.0 + (r / delta) * (r / delta)).sqrt() - 1.0) }
+pub fn pseudo_huber(delta: f64, r: f64) -> f64 {
+    if delta == 0.0 { return 0.0 }
+    let a = r.abs()
+    let d = delta.abs()
+    if a <= d {
+        let t = a / d
+        (a * a) / ((1.0 + t * t).sqrt() + 1.0)
+    } else {
+        let t = d / a
+        d * a / ((1.0 + t * t).sqrt() + t)
+    }
+}
 pub fn log_ndtr(x: f64) -> f64 {
     if x < -30.0 {
         let z = -x
@@ -99,14 +129,63 @@ pub fn log_ndtr(x: f64) -> f64 {
     }
     ndtr(x).ln()
 }
-pub fn ndtri_exp(y: f64) -> f64 { ndtri(y.exp()) }
+fn log_ndtr_deriv(x: f64) -> f64 {
+    if x < -30.0 {
+        let z = -x
+        let inv2 = 1.0 / (z * z)
+        return z / (1.0 - inv2 * (1.0 - inv2 * (3.0 - inv2 * (15.0 - 105.0 * inv2))))
+    }
+    (-0.5 * x * x - 0.5 * (2.0 * std.f64.PI).ln() - log_ndtr(x)).exp()
+}
+fn ndtri_exp_neg(y: f64) -> f64 {
+    let ln2 = 2.0f64.ln()
+    let x = if y > -2.0 {
+        (y + ln2) / 0.7978845608028654
+    } else {
+        let t = -2.0 * y - (2.0 * std.f64.PI).ln()
+        -std.f64.max(t - std.f64.max(t, 1.0).ln(), 1.0).sqrt()
+    }
+    for _ in 0u64..25 {
+        let f = log_ndtr(x) - y
+        let d = log_ndtr_deriv(x)
+        let step = f / d
+        let nx = x - step
+        if nx > 0.0 { nx = 0.0 }
+        if step.abs() <= 1e-14 * std.f64.max(1.0, nx.abs()) { return nx }
+        x = nx
+    }
+    x
+}
+pub fn ndtri_exp(y: f64) -> f64 {
+    if y.is_nan() || y > 0.0 { return std.f64.NAN }
+    if y == 0.0 { return std.f64.INFINITY }
+    if y == -std.f64.INFINITY { return -std.f64.INFINITY }
+    if y > -(2.0f64.ln()) {
+        let q = -y.expm1()
+        if q < 0.5 { return -ndtri_exp_neg(q.ln()) }
+    }
+    ndtri_exp_neg(y)
+}
 
 pub fn betaincc(a: f64, b: f64, x: f64) -> f64 { 1.0 - betainc(a, b, x) }
 pub fn gammainccinv(a: f64, p: f64) -> f64 { gammaincinv(a, 1.0 - p) }
-pub fn i0e(x: f64) -> f64 { i0(x) * (-x.abs()).exp() }
-pub fn i1e(x: f64) -> f64 { i1(x) * (-x.abs()).exp() }
-pub fn k0e(x: f64) -> f64 { if x <= 0.0 { std.f64.INFINITY } else { k0(x) * x.exp() } }
-pub fn k1e(x: f64) -> f64 { if x <= 0.0 { std.f64.INFINITY } else { k1(x) * x.exp() } }
+pub fn i0e(x: f64) -> f64 {
+    let ax = x.abs()
+    if ax < 3.75 { i0(ax) * (-ax).exp() } else { i0_large(ax) }
+}
+pub fn i1e(x: f64) -> f64 {
+    let ax = x.abs()
+    let ans = if ax < 3.75 { i1(ax) * (-ax).exp() } else { i1_large(ax) }
+    if x < 0.0 { -ans } else { ans }
+}
+pub fn k0e(x: f64) -> f64 {
+    if x <= 0.0 { return if x == 0.0 { std.f64.INFINITY } else { std.f64.NAN } }
+    if x <= 2.0 { k0(x) * x.exp() } else { k0_large(x) }
+}
+pub fn k1e(x: f64) -> f64 {
+    if x <= 0.0 { return if x == 0.0 { std.f64.INFINITY } else { std.f64.NAN } }
+    if x <= 2.0 { k1(x) * x.exp() } else { k1_large(x) }
+}
 pub fn zetac(x: f64) -> f64 { zeta(x) - 1.0 }
 
 pub fn binom(n: f64, k: f64) -> f64 {
