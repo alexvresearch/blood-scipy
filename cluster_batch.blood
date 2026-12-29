@@ -7,40 +7,53 @@ pub fn linkage_average(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } {
     let n = sh[0]
     let dist = squareform(pdist_euclidean(obs)?, n)?
     let point = dist.values()
-    let members: Vec<Vec<u64>> = [[i] for i in 0..n]
-    let active: Vec<bool> = [true for _ in 0..2 * n]
-    let size: Vec<u64> = [1 for _ in 0..n]
-    for _ in n..2 * n { size.push(0) }
-    let out: Vec<f64> = []
+    let stride = 2 * n
+    let d: Vec<f64> = [0.0 for _ in 0..stride * stride]
+    for i in 0..n {
+        let src = i * n
+        let dst = i * stride
+        for j in 0..n { d[dst + j] = point[src + j] }
+    }
+    let active: Vec<bool> = [i < n for i in 0..stride]
+    let size: Vec<u64> = [if i < n { 1 } else { 0 } for i in 0..stride]
+    let out: Vec<f64> = Vec.with_capacity<f64>((n - 1) * 4)
     for step in 0..n - 1 {
+        let limit = n + step
         let best = std.f64.INFINITY
         let ia: u64 = 0
         let ib: u64 = 0
-        for i in 0..n + step {
+        for i in 0..limit {
             if !active[i] { continue }
-            for j in i + 1..n + step {
+            let row = i * stride
+            for j in i + 1..limit {
                 if !active[j] { continue }
-                let dij = average_pair(point, n, members[i], members[j])
+                let dij = d[row + j]
                 if dij < best { best = dij; ia = i; ib = j }
             }
         }
         if ia > ib { let t = ia; ia = ib; ib = t }
-        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push((size[ia] + size[ib]).to_f64())
+        let sa = size[ia]
+        let sb = size[ib]
+        let st = sa + sb
+        out.push(ia.to_f64()); out.push(ib.to_f64()); out.push(best); out.push(st.to_f64())
         active[ia] = false; active[ib] = false
-        let nid = n + step
-        let merged = members[ia].clone()
-        for p in members[ib] { merged.push(p) }
-        members.push(move merged)
+        let nid = limit
+        let saf = sa.to_f64()
+        let sbf = sb.to_f64()
+        let inv_st = 1.0 / st.to_f64()
+        let row_a = ia * stride
+        let row_b = ib * stride
+        let row_n = nid * stride
+        for k in 0..limit {
+            if !active[k] { continue }
+            let dk = (saf * d[row_a + k] + sbf * d[row_b + k]) * inv_st
+            d[row_n + k] = dk
+            d[k * stride + nid] = dk
+        }
         active[nid] = true
-        size[nid] = size[ia] + size[ib]
+        size[nid] = st
     }
     try { arr.from_vec(move out, [n - 1, 4])? } catch { _ => fail Error.BadArgument { name: "obs" } }
-}
-
-priv fn average_pair(point: [f64], n: u64, a: [u64], b: [u64]) -> f64 {
-    let s: f64 = 0.0
-    for i in a { for j in b { s += point[i * n + j] } }
-    s / (a.len() * b.len()).to_f64()
 }
 
 pub fn average(obs: arr.Array<f64>) -> arr.Array<f64> fails { Error } { linkage_average(obs)? }
@@ -63,18 +76,22 @@ pub fn fcluster(z: arr.Array<f64>, maxclust: u64) -> Vec<u64> fails { Error } {
         parent[nid] = nid
     }
     let labels: Vec<u64> = [0 for _ in 0..n]
+    let root_label: Vec<u64> = [0 for _ in 0..2 * n]
     let next: u64 = 1
     for i in 0..n {
         let r = i
         while parent[r] != r { r = parent[r] }
-        let lab = 0
-        for j in 0..i {
-            let q = j
-            while parent[q] != q { q = parent[q] }
-            if q == r { lab = labels[j]; break }
+        let x = i
+        while parent[x] != r {
+            let p = parent[x]
+            parent[x] = r
+            x = p
         }
-        if lab == 0 { lab = next; next += 1 }
-        labels[i] = lab
+        if root_label[r] == 0 {
+            root_label[r] = next
+            next += 1
+        }
+        labels[i] = root_label[r]
     }
     move labels
 }
