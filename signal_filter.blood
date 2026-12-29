@@ -9,7 +9,11 @@ priv fn c_div(a: Complex, b: Complex) -> Complex {
     Complex { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }
 }
 priv fn c_neg(a: Complex) -> Complex { Complex { re: -a.re, im: -a.im } }
-priv fn asinh_sig(x: f64) -> f64 { (x + (x * x + 1.0).sqrt()).ln() }
+priv fn asinh_sig(x: f64) -> f64 {
+    let a = x.abs()
+    let r = if a > 1e150 { a.ln() + (2.0f64).ln() } else { (a + a * a / (1.0 + (a * a + 1.0).sqrt())).log1p() }
+    if x < 0.0 { -r } else { r }
+}
 
 priv fn poly_from_roots(roots: [Complex], gain: f64) -> Vec<f64> {
     let coeff: Vec<Complex> = [Complex { re: 1.0, im: 0.0 }]
@@ -84,11 +88,9 @@ pub fn cheby1(n: u64, rp: f64, wn: f64) -> (Vec<f64>, Vec<f64>) fails { Error } 
         poles.push(Complex { re: -mu.sinh() * theta.cos(), im: -mu.cosh() * theta.sin() })
         m += 2
     }
-    let k = 1.0
-    for p in poles { k *= (-p.re) } // incomplete for imag; compute prod(-p) properly below
     let prod = Complex { re: 1.0, im: 0.0 }
     for p in poles { prod = c_mul(prod, c_neg(p)) }
-    k = prod.re
+    let k = prod.re
     if n % 2 == 0 { k /= (1.0 + eps * eps).sqrt() }
     let fs = 2.0
     let warped = 2.0 * fs * (std.f64.PI * wn / fs).tan()

@@ -13,16 +13,15 @@ pub fn newton_cotes(rn: u64) -> Vec<f64> fails { Error } {
 
 pub fn cumulative_simpson(y: [f64], dx: f64 = 1.0) -> Vec<f64> fails { Error } {
     need(y.len() >= 2, "y")?
-    let out: Vec<f64> = []
-    for i in 1..y.len() {
-        if i == 1 {
-            out.push(0.5 * (y[0] + y[1]) * dx)
-        } else if i % 2 == 0 {
-            let s = simpson(y[0..i + 1], dx)?
-            out.push(s)
+    let out: Vec<f64> = Vec.with_capacity<f64>(y.len() - 1)
+    let even_acc: f64 = 0.0
+    out.push(0.5 * (y[0] + y[1]) * dx)
+    for i in 2..y.len() {
+        if i % 2 == 0 {
+            even_acc += (y[i - 2] + 4.0 * y[i - 1] + y[i]) * (dx / 3.0)
+            out.push(even_acc)
         } else {
-            let s = simpson(y[0..i], dx)?
-            out.push(s + 0.5 * (y[i - 1] + y[i]) * dx)
+            out.push(even_acc + 0.5 * (y[i - 1] + y[i]) * dx)
         }
     }
     move out
@@ -38,17 +37,24 @@ pub fn romb(y: [f64], dx: f64 = 1.0) -> f64 fails { Error } {
     while nn > 1 { nn = nn / 2; m += 1 }
     let width = m + 1
     let table: Vec<f64> = [0.0 for _ in 0..width * width]
-    for k in 0..width {
+    let h0 = dx * n.to_f64()
+    table[0] = 0.5 * h0 * (y[0] + y[n])
+    for k in 1..width {
         let step = 1u64 << (m - k)
-        let count = (n / step) + 1
-        let ys: Vec<f64> = [y[i * step] for i in 0..count]
-        let xs: Vec<f64> = [dx * (i * step).to_f64() for i in 0..count]
-        table[k * width] = trapezoid(ys, xs)?
+        let h = dx * step.to_f64()
+        let sum: f64 = 0.0
+        let i = step
+        while i < n {
+            sum += y[i]
+            i += 2 * step
+        }
+        table[k * width] = 0.5 * table[(k - 1) * width] + h * sum
     }
     for j in 1..width {
+        let p = 4.0f64.pow(j.to_f64())
+        let inv = 1.0 / (p - 1.0)
         for k in j..width {
-            let p = 4.0f64.pow(j.to_f64())
-            table[k * width + j] = (p * table[k * width + j - 1] - table[(k - 1) * width + j - 1]) / (p - 1.0)
+            table[k * width + j] = (p * table[k * width + j - 1] - table[(k - 1) * width + j - 1]) * inv
         }
     }
     table[m * width + m]

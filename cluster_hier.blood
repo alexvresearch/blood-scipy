@@ -43,16 +43,16 @@ priv fn linkage_lw(obs: arr.Array<f64>, method: u64) -> arr.Array<f64> fails { E
             } else if method == 1 {
                 // centroid
                 let num = ns.to_f64() * dks * dks + nt.to_f64() * dkt * dkt - ns.to_f64() * nt.to_f64() * dst * dst / (ns + nt).to_f64()
-                (num / (ns + nt).to_f64()).sqrt()
+                std.f64.max(num / (ns + nt).to_f64(), 0.0).sqrt()
             } else if method == 2 {
                 // median
-                (0.5 * dks * dks + 0.5 * dkt * dkt - 0.25 * dst * dst).sqrt()
+                std.f64.max(0.5 * dks * dks + 0.5 * dkt * dkt - 0.25 * dst * dst, 0.0).sqrt()
             } else {
                 // ward
                 let nk = size[k].to_f64()
                 let nsf = ns.to_f64()
                 let ntf = nt.to_f64()
-                (((nk + nsf) * dks * dks + (nk + ntf) * dkt * dkt - nk * dst * dst) / (nk + nsf + ntf)).sqrt()
+                std.f64.max(((nk + nsf) * dks * dks + (nk + ntf) * dkt * dkt - nk * dst * dst) / (nk + nsf + ntf), 0.0).sqrt()
             }
             cd[k * 2 * n + nid] = d
             cd[nid * 2 * n + k] = d

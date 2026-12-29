@@ -3,23 +3,16 @@ namespace sci
 
 priv fn general_cosine(m: u64, a: [f64]) -> Vec<f64> {
     if m <= 1 { return [1.0 for _ in 0..m] }
-    let out: Vec<f64> = [0.0 for _ in 0..m]
+    let out: Vec<f64> = Vec.with_capacity<f64>(m)
+    let inv = std.f64.PI / (m - 1).to_f64()
     for i in 0..m {
-        let fac = 2.0 * std.f64.PI * i.to_f64() / (m - 1).to_f64()
-        let s = a[0]
-        for k in 1..a.len() { s += a[k] * (k.to_f64() * fac).cos() * if k % 2 == 1 { -1.0 } else { 1.0 } }
-        // SciPy general_cosine uses (-1)^k * a[k] * cos(...)
-        out[i] = s
-    }
-    // The loop above applied the wrong sign; recompute with SciPy's convention.
-    for i in 0..m {
-        let fac = std.f64.PI * i.to_f64() / (m - 1).to_f64()
+        let fac = i.to_f64() * inv
         let s: f64 = 0.0
         for k in 0..a.len() {
             let sign = if k % 2 == 0 { 1.0 } else { -1.0 }
             s += sign * a[k] * (2.0 * k.to_f64() * fac).cos()
         }
-        out[i] = s
+        out.push(s)
     }
     move out
 }
@@ -89,16 +82,20 @@ pub fn barthann(m: u64) -> Vec<f64> {
 }
 pub fn parzen(m: u64) -> Vec<f64> {
     if m <= 1 { return [1.0 for _ in 0..m] }
-    let out: Vec<f64> = [0.0 for _ in 0..m]
+    let out: Vec<f64> = Vec.with_capacity<f64>(m)
     let n = m.to_f64()
+    let half_n = 0.5 * n
+    let quarter_n = 0.25 * n
     for i in 0..m {
-        let k = i.to_f64() - 0.5 * (n - 1.0)
-        let a = k.abs()
-        out[i] = if a <= 0.25 * n {
-            1.0 - 6.0 * (a / (0.5 * n)).pow(2.0) + 6.0 * (a / (0.5 * n)).pow(3.0)
-        } else if a <= 0.5 * n {
-            2.0 * (1.0 - a / (0.5 * n)).pow(3.0)
+        let a = (i.to_f64() - 0.5 * (n - 1.0)).abs()
+        let v = if a <= quarter_n {
+            let r = a / half_n
+            1.0 - 6.0 * r * r + 6.0 * r * r * r
+        } else if a <= half_n {
+            let r = 1.0 - a / half_n
+            2.0 * r * r * r
         } else { 0.0 }
+        out.push(v)
     }
     move out
 }
@@ -127,16 +124,23 @@ pub fn chirp(t: [f64], f0: f64, t1: f64, f1: f64) -> Vec<f64> fails { Error } {
     [ (2.0 * std.f64.PI * (f0 * ti + 0.5 * beta * ti * ti)).cos() for ti in t ]
 }
 pub fn sawtooth(t: [f64], width: f64 = 1.0) -> Vec<f64> {
-    let out: Vec<f64> = [0.0 for _ in 0..t.len()]
-    for i in 0..t.len() {
-        let phase = t[i] / (2.0 * std.f64.PI)
+    let out: Vec<f64> = Vec.with_capacity<f64>(t.len())
+    let inv_2pi = 1.0 / (2.0 * std.f64.PI)
+    for ti in t {
+        let phase = ti * inv_2pi
         let frac = phase - phase.floor()
-        out[i] = if frac < width { 2.0 * frac / width - 1.0 } else { 1.0 - 2.0 * (frac - width) / (1.0 - width) }
+        out.push(if frac < width { 2.0 * frac / width - 1.0 } else { 1.0 - 2.0 * (frac - width) / (1.0 - width) })
     }
     move out
 }
 pub fn square(t: [f64], duty: f64 = 0.5) -> Vec<f64> {
-    [if (ti / (2.0 * std.f64.PI) - (ti / (2.0 * std.f64.PI)).floor()) < duty { 1.0 } else { -1.0 } for ti in t]
+    let out: Vec<f64> = Vec.with_capacity<f64>(t.len())
+    let inv_2pi = 1.0 / (2.0 * std.f64.PI)
+    for ti in t {
+        let phase = ti * inv_2pi
+        out.push(if (phase - phase.floor()) < duty { 1.0 } else { -1.0 })
+    }
+    move out
 }
 pub fn unit_impulse(n: u64, idx: u64 = 0) -> Vec<f64> {
     [if i == idx { 1.0 } else { 0.0 } for i in 0..n]
@@ -151,15 +155,16 @@ pub fn medfilt(x: [f64], kernel_size: u64 = 3) -> Vec<f64> fails { Error } {
     need(kernel_size > 0 && kernel_size % 2 == 1, "kernel_size")?
     let n = x.len()
     let half = (kernel_size / 2).to_i64()
-    let out: Vec<f64> = [0.0 for _ in 0..n]
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let win: Vec<f64> = Vec.filled(kernel_size, 0.0)
+    let mid = kernel_size / 2
     for i in 0..n {
-        let win: Vec<f64> = []
         for j in 0..kernel_size {
             let pos = i.to_i64() + j.to_i64() - half
-            win.push(if pos < 0 || pos >= n.to_i64() { 0.0 } else { x[pos.to_u64()] })
+            win[j] = if pos < 0 || pos >= n.to_i64() { 0.0 } else { x[pos.to_u64()] }
         }
         std.slice.sort_by(mut win) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
-        out[i] = win[kernel_size / 2]
+        out.push(win[mid])
     }
     move out
 }
