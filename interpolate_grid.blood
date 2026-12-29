@@ -5,15 +5,21 @@ pub fn griddata(points: arr.Array<f64>, values: [f64], query: arr.Array<f64>) ->
     let sp = points.shape()
     let sq = query.shape()
     need(sp.len() == 2 && sq.len() == 2 && sp[1] == sq[1] && sp[0] == values.len(), "points")?
+    let nq = sq[0]
+    let np = sp[0]
     let d = sp[1]
-    let out: Vec<f64> = [0.0 for _ in 0..sq[0]]
-    for i in 0..sq[0] {
+    let qv = query.values()
+    let pv = points.values()
+    let out: Vec<f64> = [0.0 for _ in 0..nq]
+    for i in 0..nq {
+        let qoff = i * d
         let best = 0
         let best_d = std.f64.INFINITY
-        for k in 0..sp[0] {
+        for k in 0..np {
+            let poff = k * d
             let s: f64 = 0.0
             for c in 0..d {
-                let z = query.values()[i * d + c] - points.values()[k * d + c]
+                let z = qv[qoff + c] - pv[poff + c]
                 s += z * z
             }
             if s < best_d { best_d = s; best = k }
@@ -68,6 +74,7 @@ pub fn pade(m: u64, n: u64, x: f64) -> f64 fails { Error, arr.Error } {
 
 pub fn approximate_taylor_polynomial(f: f64 -> f64, x: f64, degree: u64, scale: f64) -> Vec<f64> fails { Error, arr.Error } {
     need(scale != 0.0, "scale")?
+    if degree == 0 { return [f(x)] }
     let n = degree + 1
     let xs: Vec<f64> = [x + scale * (i.to_f64() / degree.to_f64() - 0.5) for i in 0..n]
     let ys: Vec<f64> = [f(v) for v in xs]

@@ -11,13 +11,15 @@ pub struct LinprogResult {
 }
 
 priv fn pivot(mut tab: Vec<f64>, rows: u64, cols: u64, pr: u64, pc: u64) {
-    let pv = tab[pr * cols + pc]
-    for j in 0..cols { tab[pr * cols + j] /= pv }
+    let prow = pr * cols
+    let inv_pv = 1.0 / tab[prow + pc]
+    for j in 0..cols { tab[prow + j] *= inv_pv }
     for i in 0..rows {
         if i == pr { continue }
-        let factor = tab[i * cols + pc]
+        let irow = i * cols
+        let factor = tab[irow + pc]
         if factor == 0.0 { continue }
-        for j in 0..cols { tab[i * cols + j] -= factor * tab[pr * cols + j] }
+        for j in 0..cols { tab[irow + j] -= factor * tab[prow + j] }
     }
 }
 
@@ -157,21 +159,23 @@ pub fn linprog_bounded(
         need(upper[j] >= lower[j] || !upper[j].is_finite(), "upper")?
     }
     let rows_ub = sub[0] + 2 * seq[0] + n
-    let a: Vec<f64> = []
-    let b: Vec<f64> = []
+    let a: Vec<f64> = Vec.with_capacity<f64>(rows_ub * n)
+    let b: Vec<f64> = Vec.with_capacity<f64>(rows_ub)
     let av = a_ub.values()
     for i in 0..sub[0] {
+        let off = i * n
         let shift: f64 = 0.0
-        for j in 0..n { a.push(av[i * n + j]); shift += av[i * n + j] * lower[j] }
+        for j in 0..n { let v = av[off + j]; a.push(v); shift += v * lower[j] }
         b.push(b_ub[i] - shift)
     }
     let ev = a_eq.values()
     for i in 0..seq[0] {
+        let off = i * n
         let shift: f64 = 0.0
-        for j in 0..n { shift += ev[i * n + j] * lower[j] }
-        for j in 0..n { a.push(ev[i * n + j]) }
+        for j in 0..n { shift += ev[off + j] * lower[j] }
+        for j in 0..n { a.push(ev[off + j]) }
         b.push(b_eq[i] - shift)
-        for j in 0..n { a.push(-ev[i * n + j]) }
+        for j in 0..n { a.push(-ev[off + j]) }
         b.push(-(b_eq[i] - shift))
     }
     for j in 0..n {
