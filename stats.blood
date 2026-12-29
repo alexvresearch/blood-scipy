@@ -72,16 +72,17 @@ pub fn hmean(x: [f64]) -> f64 fails { Error } {
 pub fn zscore(x: [f64]) -> Vec<f64> fails { Error } {
     need(x.len() >= 1, "x")?
     let m = mean_f(x)
-    let sd = var_f(x, 0).sqrt()
-    [(v - m) / sd for v in x]
+    let inv_sd = 1.0 / var_f(x, 0).sqrt()
+    [(v - m) * inv_sd for v in x]
 }
 pub fn entropy(p: [f64]) -> f64 fails { Error } {
     need(!p.is_empty(), "p")?
     let total: f64 = 0.0
     for v in p { need(v >= 0.0, "p")?; total += v }
     need(total > 0.0, "p")?
+    let inv_total = 1.0 / total
     let h: f64 = 0.0
-    for v in p { if v > 0.0 { let q = v / total; h -= q * q.ln() } }
+    for v in p { if v > 0.0 { let q = v * inv_total; h -= q * q.ln() } }
     h
 }
 
@@ -114,8 +115,9 @@ pub fn ttest_ind(a: [f64], b: [f64], equal_var: bool = false) -> (f64, f64) fail
     }
     let sa = va / na
     let sb = vb / nb
-    let t = diff / (sa + sb).sqrt()
-    let df = (sa + sb) * (sa + sb) / (sa * sa / (na - 1.0) + sb * sb / (nb - 1.0))
+    let s = sa + sb
+    let t = diff / s.sqrt()
+    let df = s * s / (sa * sa / (na - 1.0) + sb * sb / (nb - 1.0))
     (t, 2.0 * (t_cdf(-t.abs(), df)))
 }
 
@@ -166,9 +168,9 @@ pub fn skew(x: [f64]) -> f64 fails { Error } {
     let m2: f64 = 0.0
     let m3: f64 = 0.0
     for v in x { let d = v - m; let d2 = d * d; m2 += d2; m3 += d2 * d }
-    let n = x.len().to_f64()
-    m2 /= n
-    m3 /= n
+    let inv_n = 1.0 / x.len().to_f64()
+    m2 *= inv_n
+    m3 *= inv_n
     m3 / m2.pow(1.5)
 }
 
@@ -179,9 +181,9 @@ pub fn kurtosis(x: [f64]) -> f64 fails { Error } {
     let m2: f64 = 0.0
     let m4: f64 = 0.0
     for v in x { let d = v - m; let d2 = d * d; m2 += d2; m4 += d2 * d2 }
-    let n = x.len().to_f64()
-    m2 /= n
-    m4 /= n
+    let inv_n = 1.0 / x.len().to_f64()
+    m2 *= inv_n
+    m4 *= inv_n
     m4 / (m2 * m2) - 3.0
 }
 
@@ -244,11 +246,12 @@ pub fn mannwhitneyu(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
 /// Asymptotic Kolmogorov survival probability `P(sqrt(n) D_n >= x)` via alternating series.
 priv fn ks_survival(lam: f64) -> f64 {
     if lam <= 0.0 { return 1.0 }
+    let c = -2.0 * lam * lam
     let sum: f64 = 0.0
     let sign = 1.0
     for k in 1u64..100 {
         let kf = k.to_f64()
-        let term = 2.0 * sign * (-2.0 * kf * kf * lam * lam).exp()
+        let term = 2.0 * sign * (c * kf * kf).exp()
         sum += term
         if term.abs() < 1e-12 { break }
         sign = -sign
