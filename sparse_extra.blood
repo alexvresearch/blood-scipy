@@ -265,14 +265,15 @@ pub fn minres(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 1000) ->
         let gbar = sn * dbar - cs * alfa
         epsln = sn * beta
         dbar = -cs * beta
-        let gamma = std.f64.max((gbar * gbar + beta * beta).sqrt(), 1e-300)
-        cs = gbar / gamma
-        sn = beta / gamma
+        let gamma = std.f64.max(gbar.hypot(beta), 1e-300)
+        let inv_gamma = 1.0 / gamma
+        cs = gbar * inv_gamma
+        sn = beta * inv_gamma
         let phi = cs * phibar
         phibar = sn * phibar
         let w1 = w2
         w2 = w
-        w = [(v[i] - oldeps * w1[i] - delta * w2[i]) / gamma for i in 0..n]
+        w = [(v[i] - oldeps * w1[i] - delta * w2[i]) * inv_gamma for i in 0..n]
         for i in 0..n { x[i] += phi * w[i] }
         if phibar.abs() <= tol || beta == 0.0 { return move x }
     }
@@ -287,11 +288,13 @@ pub fn lsqr(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 200) -> Ve
     let u = b.to_vec()
     let beta = vec_norm(u)
     if beta == 0.0 { return move x }
-    for i in 0..m { u[i] /= beta }
+    let inv_beta0 = 1.0 / beta
+    for i in 0..m { u[i] *= inv_beta0 }
     let v = csr_rmatvec(a, u)?
     let alfa = vec_norm(v)
     if alfa == 0.0 { return move x }
-    for i in 0..n { v[i] /= alfa }
+    let inv_alfa0 = 1.0 / alfa
+    for i in 0..n { v[i] *= inv_alfa0 }
     let w = v.clone()
     let phibar = beta
     let rhobar = alfa
@@ -299,21 +302,28 @@ pub fn lsqr(a: CsrMatrix, b: [f64], tol: f64 = 1e-10, max_iter: u64 = 200) -> Ve
         let av = a.matvec(v)?
         for i in 0..m { u[i] = av[i] - alfa * u[i] }
         beta = vec_norm(u)
-        if beta > 0.0 { for i in 0..m { u[i] /= beta } }
+        if beta > 0.0 {
+            let inv_beta = 1.0 / beta
+            for i in 0..m { u[i] *= inv_beta }
+        }
         let atu = csr_rmatvec(a, u)?
         for i in 0..n { v[i] = atu[i] - beta * v[i] }
         alfa = vec_norm(v)
-        if alfa > 0.0 { for i in 0..n { v[i] /= alfa } }
-        let rho = (rhobar * rhobar + beta * beta).sqrt()
+        if alfa > 0.0 {
+            let inv_alfa = 1.0 / alfa
+            for i in 0..n { v[i] *= inv_alfa }
+        }
+        let rho = rhobar.hypot(beta)
         if rho == 0.0 { break }
-        let c = rhobar / rho
-        let s = beta / rho
+        let inv_rho = 1.0 / rho
+        let c = rhobar * inv_rho
+        let s = beta * inv_rho
         let theta = s * alfa
         rhobar = -c * alfa
         let phi = c * phibar
         phibar = s * phibar
-        let t1 = phi / rho
-        let t2 = -theta / rho
+        let t1 = phi * inv_rho
+        let t2 = -theta * inv_rho
         for i in 0..n {
             x[i] += t1 * w[i]
             w[i] = v[i] + t2 * w[i]

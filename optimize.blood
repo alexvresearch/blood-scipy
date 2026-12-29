@@ -210,13 +210,21 @@ pub fn bfgs(x0: [f64], gtol: f64, max_iter: u64, fg: [f64] -> (f64, Vec<f64>)) -
             let rho = 1.0 / sy
             // H = (I - rho s y^T) H (I - rho y s^T) + rho s s^T
             let hy: Vec<f64> = [0.0 for _ in 0..n]
-            for i in 0..n { for j in 0..n { hy[i] += h[i * n + j] * y[j] } }
+            for i in 0..n {
+                let row = i * n
+                let acc: f64 = 0.0
+                for j in 0..n { acc += h[row + j] * y[j] }
+                hy[i] = acc
+            }
             let yhy: f64 = 0.0
             for i in 0..n { yhy += y[i] * hy[i] }
             let c1 = rho * (1.0 + rho * yhy)
             for i in 0..n {
+                let row = i * n
+                let si = s[i]
+                let hyi = hy[i]
                 for j in 0..n {
-                    h[i * n + j] += c1 * s[i] * s[j] - rho * (s[i] * hy[j] + hy[i] * s[j])
+                    h[row + j] += c1 * si * s[j] - rho * (si * hy[j] + hyi * s[j])
                 }
             }
         }
@@ -247,17 +255,25 @@ pub fn curve_fit(
             let pp = p.clone()
             let h = eps * std.f64.max(1.0, pp[j].abs())
             pp[j] += h
-            for i in 0..n { jac[i * m + j] = (model(xs[i], pp) - ys[i] - r[i]) / h }
+            let inv_h = 1.0 / h
+            for i in 0..n { jac[i * m + j] = (model(xs[i], pp) - ys[i] - r[i]) * inv_h }
         }
         let jtj: Vec<f64> = [0.0 for _ in 0..m * m]
         let jtr: Vec<f64> = [0.0 for _ in 0..m]
         for i in 0..n {
+            let row = i * m
+            let ri = r[i]
             for a in 0..m {
-                jtr[a] -= jac[i * m + a] * r[i]
-                for b in 0..m { jtj[a * m + b] += jac[i * m + a] * jac[i * m + b] }
+                let ja = jac[row + a]
+                jtr[a] -= ja * ri
+                let arow = a * m
+                for b in 0..m { jtj[arow + b] += ja * jac[row + b] }
             }
         }
-        for j in 0..m { jtj[j * m + j] += lam * std.f64.max(1.0, jtj[j * m + j]) }
+        for j in 0..m {
+            let diag = j * m + j
+            jtj[diag] += lam * std.f64.max(1.0, jtj[diag])
+        }
         let step = solve_linear_dense(move jtj, m, move jtr)?
         let trial: Vec<f64> = [p[j] + step[j] for j in 0..m]
         let new_cost: f64 = 0.0
@@ -278,17 +294,24 @@ pub fn curve_fit(
 
 priv fn solve_linear_dense(move a: Vec<f64>, n: u64, move b: Vec<f64>) -> Vec<f64> fails { Error } {
     for k in 0..n {
+        let krow = k * n
         let piv = k
-        let best = a[k * n + k].abs()
-        for i in k + 1..n { if a[i * n + k].abs() > best { best = a[i * n + k].abs(); piv = i } }
+        let best = a[krow + k].abs()
+        for i in k + 1..n {
+            let v = a[i * n + k].abs()
+            if v > best { best = v; piv = i }
+        }
         if best < 1e-15 { fail Error.Singular }
         if piv != k {
-            for j in k..n { let t = a[k * n + j]; a[k * n + j] = a[piv * n + j]; a[piv * n + j] = t }
+            let prow = piv * n
+            for j in k..n { let t = a[krow + j]; a[krow + j] = a[prow + j]; a[prow + j] = t }
             let tb = b[k]; b[k] = b[piv]; b[piv] = tb
         }
+        let inv_piv = 1.0 / a[krow + k]
         for i in k + 1..n {
-            let f = a[i * n + k] / a[k * n + k]
-            for j in k + 1..n { a[i * n + j] -= f * a[k * n + j] }
+            let irow = i * n
+            let f = a[irow + k] * inv_piv
+            for j in k + 1..n { a[irow + j] -= f * a[krow + j] }
             b[i] -= f * b[k]
         }
     }
@@ -296,9 +319,10 @@ priv fn solve_linear_dense(move a: Vec<f64>, n: u64, move b: Vec<f64>) -> Vec<f6
     let i = n
     while i > 0 {
         i -= 1
+        let irow = i * n
         let s = b[i]
-        for j in i + 1..n { s -= a[i * n + j] * x[j] }
-        x[i] = s / a[i * n + i]
+        for j in i + 1..n { s -= a[irow + j] * x[j] }
+        x[i] = s / a[irow + i]
     }
     move x
 }

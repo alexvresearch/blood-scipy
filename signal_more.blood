@@ -246,21 +246,28 @@ pub fn resample(x: [f64], num: u64) -> Vec<f64> fails { Error } {
 
 pub fn dct(x: [f64]) -> Vec<f64> {
     let n = x.len()
+    if n == 0 { return [] }
     let out: Vec<f64> = [0.0 for _ in 0..n]
+    let scale = std.f64.PI / (2.0 * n.to_f64())
     for k in 0..n {
+        let kf = k.to_f64() * scale
         let s: f64 = 0.0
-        for i in 0..n { s += x[i] * (std.f64.PI * k.to_f64() * (2.0 * i.to_f64() + 1.0) / (2.0 * n.to_f64())).cos() }
+        for i in 0..n { s += x[i] * (kf * (2.0 * i.to_f64() + 1.0)).cos() }
         out[k] = 2.0 * s
     }
     move out
 }
 pub fn idct(x: [f64]) -> Vec<f64> {
     let n = x.len()
+    if n == 0 { return [] }
     let out: Vec<f64> = [0.0 for _ in 0..n]
+    let inv_n = 1.0 / n.to_f64()
+    let scale = std.f64.PI * 0.5 * inv_n
     for i in 0..n {
+        let fi = (2.0 * i.to_f64() + 1.0) * scale
         let s = 0.5 * x[0]
-        for k in 1..n { s += x[k] * (std.f64.PI * k.to_f64() * (2.0 * i.to_f64() + 1.0) / (2.0 * n.to_f64())).cos() }
-        out[i] = s / n.to_f64()
+        for k in 1..n { s += x[k] * (fi * k.to_f64()).cos() }
+        out[i] = s * inv_n
     }
     move out
 }
@@ -269,9 +276,10 @@ fn fft2_flat(re: [f64], im: [f64], rows: u64, cols: u64, inverse: bool) -> (Vec<
     let work_re = re.to_vec()
     let work_im = im.to_vec()
     for r in 0..rows {
-        let row: Vec<Complex> = [Complex { re: work_re[r * cols + c], im: work_im[r * cols + c] } for c in 0..cols]
+        let off = r * cols
+        let row: Vec<Complex> = [Complex { re: work_re[off + c], im: work_im[off + c] } for c in 0..cols]
         let spec = if inverse { ifft(row) } else { fft(row) }
-        for c in 0..cols { work_re[r * cols + c] = spec[c].re; work_im[r * cols + c] = spec[c].im }
+        for c in 0..cols { work_re[off + c] = spec[c].re; work_im[off + c] = spec[c].im }
     }
     for c in 0..cols {
         let col: Vec<Complex> = [Complex { re: work_re[r * cols + c], im: work_im[r * cols + c] } for r in 0..rows]
