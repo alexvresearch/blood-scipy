@@ -472,6 +472,8 @@ test "rosen_hess_prod, wasserstein_distance, large cosine_dist, and rk45 fsal" {
     assert sc.nnz() == 4
     let sd = sc.to_dense()?.values().to_vec()
     assert sd == [1.0, 5.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 6.0]
+    let big = arr.from_vec<f64>([3e200, 4e200, 0.0, 0.0], [2, 2])?
+    assert close(linalg_norm(big, 0.0)?, 5e200, 1e188)
 }
 
 
