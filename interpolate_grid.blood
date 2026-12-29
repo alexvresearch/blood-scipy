@@ -71,24 +71,6 @@ pub fn approximate_taylor_polynomial(f: f64 -> f64, x: f64, degree: u64, scale: 
     let n = degree + 1
     let xs: Vec<f64> = [x + scale * (i.to_f64() / degree.to_f64() - 0.5) for i in 0..n]
     let ys: Vec<f64> = [f(v) for v in xs]
-    // Newton divided differences, then convert to monomial coefficients about x
-    let dd = ys.clone()
-    for j in 1..n {
-        let k = n
-        while k > j {
-            k -= 1
-            dd[k] = (dd[k] - dd[k - 1]) / (xs[k] - xs[k - j])
-        }
-    }
-    let coeff: Vec<f64> = [0.0 for _ in 0..n]
-    coeff[0] = dd[n - 1]
-    let i = n - 1
-    while i > 0 {
-        i -= 1
-        for k in 0..n { coeff[k] = coeff[k] * (0.0 - (xs[i] - x)) + if k == 0 { 0.0 } else { coeff[k - 1] } * 0.0 }
-        // Horner-style shift is easy to get wrong; evaluate via nested form instead by returning Newton data packed with nodes.
-        let _ = i
-    }
     // Return polynomial coefficients of the interpolant in the monomial basis by solving Vandermonde.
     let vand: Vec<f64> = [0.0 for _ in 0..n * n]
     for r in 0..n {
@@ -98,7 +80,6 @@ pub fn approximate_taylor_polynomial(f: f64 -> f64, x: f64, degree: u64, scale: 
     }
     let aa = try { arr.from_vec(move vand, [n, n])? } catch { _ => fail Error.BadArgument { name: "degree" } }
     let bb = try { arr.from_vec(ys, [n])? } catch { _ => fail Error.BadArgument { name: "degree" } }
-    let _ = dd
     linalg_solve(aa, bb)?.values().to_vec()
 }
 
