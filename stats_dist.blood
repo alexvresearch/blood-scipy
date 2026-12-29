@@ -29,7 +29,9 @@ pub fn anglit_pdf(x: f64) -> f64 {
     if x <= -0.25 * std.f64.PI || x >= 0.25 * std.f64.PI { 0.0 } else { (2.0 * x).cos() }
 }
 pub fn anglit_cdf(x: f64) -> f64 {
-    if x <= -0.25 * std.f64.PI { 0.0 } else if x >= 0.25 * std.f64.PI { 1.0 } else { (x + 0.25 * std.f64.PI).sin() * (x + 0.25 * std.f64.PI).sin() }
+    if x <= -0.25 * std.f64.PI { 0.0 }
+    else if x >= 0.25 * std.f64.PI { 1.0 }
+    else { let s = (x + 0.25 * std.f64.PI).sin(); s * s }
 }
 pub fn foldcauchy_pdf(x: f64, c: f64) -> f64 {
     if x < 0.0 { 0.0 } else { cauchy_pdf(x, c) + cauchy_pdf(-x, c) }
@@ -55,8 +57,9 @@ pub fn ttest_ind_from_stats(m1: f64, s1: f64, n1: f64, m2: f64, s2: f64, n2: f64
     }
     let sa = s1 * s1 / n1
     let sb = s2 * s2 / n2
-    let t = diff / (sa + sb).sqrt()
-    let df = (sa + sb) * (sa + sb) / (sa * sa / (n1 - 1.0) + sb * sb / (n2 - 1.0))
+    let s = sa + sb
+    let t = diff / s.sqrt()
+    let df = s * s / (sa * sa / (n1 - 1.0) + sb * sb / (n2 - 1.0))
     (t, 2.0 * t_cdf(-t.abs(), df))
 }
 
@@ -81,7 +84,7 @@ pub fn ansari(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
     need(!a.is_empty() && !b.is_empty(), "a")?
     let n = a.len()
     let m = b.len()
-    let all: Vec<f64> = []
+    let all: Vec<f64> = Vec.with_capacity<f64>(n + m)
     for v in a { all.push(v) }
     for v in b { all.push(v) }
     let ranks = average_ranks(all)
@@ -118,7 +121,7 @@ pub fn mood(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
     let n = a.len().to_f64()
     let m = b.len().to_f64()
     let nn = n + m
-    let all: Vec<f64> = []
+    let all: Vec<f64> = Vec.with_capacity<f64>(a.len() + b.len())
     for v in a { all.push(v) }
     for v in b { all.push(v) }
     let mu = n * (nn * nn - 1.0) / 12.0
@@ -230,10 +233,10 @@ priv fn hist_counts(x: [f64], bins: u64) -> Vec<f64> fails { Error } {
     let hi = x[0]
     for v in x { lo = std.f64.min(lo, v); hi = std.f64.max(hi, v) }
     if hi == lo { hi = lo + 1.0 }
-    let width = (hi - lo) / bins.to_f64()
+    let inv_width = bins.to_f64() / (hi - lo)
     let counts: Vec<f64> = [0.0 for _ in 0..bins]
     for v in x {
-        let k = if v == hi { bins - 1 } else { ((v - lo) / width).floor().to_u64() }
+        let k = if v == hi { bins - 1 } else { ((v - lo) * inv_width).floor().to_u64() }
         if k < bins { counts[k] += 1.0 }
     }
     move counts
