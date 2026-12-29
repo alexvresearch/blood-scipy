@@ -72,7 +72,8 @@ pub fn gaussian_kernel1d(sigma: f64, order: u64 = 0, truncate: f64 = 4.0) -> Vec
     need(order <= 1, "order")?
     let radius = (truncate * sigma + 0.5).to_i64()
     let s2 = sigma * sigma
-    let raw: Vec<f64> = []
+    let width = (2 * radius + 1).to_u64()
+    let raw: Vec<f64> = Vec.with_capacity<f64>(width)
     let sum: f64 = 0.0
     for d in -radius..radius + 1 {
         let df = d.to_f64()
@@ -80,7 +81,8 @@ pub fn gaussian_kernel1d(sigma: f64, order: u64 = 0, truncate: f64 = 4.0) -> Vec
         raw.push(v)
         sum += v
     }
-    let out: Vec<f64> = [v / sum for v in raw]
+    let inv_sum = 1.0 / sum
+    let out: Vec<f64> = [v * inv_sum for v in raw]
     if order == 1 {
         for i in 0..out.len() {
             let df = (i.to_i64() - radius).to_f64()
@@ -99,9 +101,9 @@ pub fn gaussian_filter1d(x: [f64], sigma: f64, order: u64 = 0, mode: Boundary = 
 priv fn apply_rows(a: [f64], rows: u64, cols: u64, kernel: [f64], mode: Boundary) -> Vec<f64> fails { Error } {
     let out: Vec<f64> = [0.0 for _ in 0..rows * cols]
     for r in 0..rows {
-        let row = a[r * cols..(r + 1) * cols].to_vec()
-        let f = convolve1d(row, kernel, mode)?
-        for c in 0..cols { out[r * cols + c] = f[c] }
+        let off = r * cols
+        let f = convolve1d(a[off..off + cols], kernel, mode)?
+        for c in 0..cols { out[off + c] = f[c] }
     }
     move out
 }
