@@ -60,7 +60,7 @@ pub fn variation(x: [f64]) -> f64 fails { Error } {
 }
 pub fn gstd(x: [f64]) -> f64 fails { Error } {
     need(!x.is_empty(), "x")?
-    let logs: Vec<f64> = []
+    let logs: Vec<f64> = Vec.with_capacity<f64>(x.len())
     for v in x { need(v > 0.0, "x")?; logs.push(v.ln()) }
     var_f(logs, 1).sqrt().exp()
 }
@@ -183,9 +183,11 @@ pub fn kurtosistest(x: [f64]) -> (f64, f64) fails { Error } {
     let varb2 = 24.0 * n * (n - 2.0) * (n - 3.0) / ((n + 1.0) * (n + 1.0) * (n + 3.0) * (n + 5.0))
     let xk = (k + 3.0 - e) / varb2.sqrt()
     let sqrtbeta1 = 6.0 * (n * n - 5.0 * n + 2.0) / ((n + 7.0) * (n + 9.0)) * (6.0 * (n + 3.0) * (n + 5.0) / (n * (n - 2.0) * (n - 3.0))).sqrt()
-    let a = 6.0 + 8.0 / sqrtbeta1 * (2.0 / sqrtbeta1 + (1.0 + 4.0 / (sqrtbeta1 * sqrtbeta1)).sqrt())
-    let term = 1.0 - 2.0 / (9.0 * a) - ((1.0 - 2.0 / a) / (1.0 + xk * (2.0 / (a - 4.0)).sqrt())).pow(1.0 / 3.0)
-    let z = term / (2.0 / (9.0 * a)).sqrt()
+    let r = 2.0 / sqrtbeta1
+    let a = 6.0 + 4.0 * r * (r + (1.0 + r * r).sqrt())
+    let t = 2.0 / (9.0 * a)
+    let term = 1.0 - t - ((1.0 - 2.0 / a) / (1.0 + xk * (2.0 / (a - 4.0)).sqrt())).pow(1.0 / 3.0)
+    let z = term / t.sqrt()
     (z, 2.0 * norm_cdf(-z.abs()))
 }
 
@@ -202,7 +204,8 @@ pub fn uniform_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { loc + scal
 pub fn weibull_min_pdf(x: f64, c: f64, scale: f64 = 1.0) -> f64 {
     if x < 0.0 { return 0.0 }
     let z = x / scale
-    c / scale * z.pow(c - 1.0) * (-z.pow(c)).exp()
+    let zm = z.pow(c - 1.0)
+    c / scale * zm * (-(zm * z)).exp()
 }
 pub fn weibull_min_cdf(x: f64, c: f64, scale: f64 = 1.0) -> f64 {
     if x <= 0.0 { 0.0 } else { -(-(x / scale).pow(c)).expm1() }
@@ -220,10 +223,10 @@ pub fn lognorm_cdf(x: f64, s: f64, scale: f64 = 1.0) -> f64 {
 pub fn lognorm_ppf(p: f64, s: f64, scale: f64 = 1.0) -> f64 { scale * (s * norm_ppf(p)).exp() }
 
 pub fn rayleigh_pdf(x: f64, scale: f64 = 1.0) -> f64 {
-    if x < 0.0 { 0.0 } else { x / (scale * scale) * (-0.5 * (x / scale) * (x / scale)).exp() }
+    if x < 0.0 { 0.0 } else { let z = x / scale; (z / scale) * (-0.5 * z * z).exp() }
 }
 pub fn rayleigh_cdf(x: f64, scale: f64 = 1.0) -> f64 {
-    if x <= 0.0 { 0.0 } else { -(-0.5 * (x / scale) * (x / scale)).expm1() }
+    if x <= 0.0 { 0.0 } else { let z = x / scale; -(-0.5 * z * z).expm1() }
 }
 pub fn maxwell_pdf(x: f64) -> f64 {
     if x < 0.0 { 0.0 } else { (2.0 / std.f64.PI).sqrt() * x * x * (-0.5 * x * x).exp() }
