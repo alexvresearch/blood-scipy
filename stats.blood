@@ -8,7 +8,7 @@ pub fn norm_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
     (-0.5 * z * z).exp() / (scale * (2.0 * std.f64.PI).sqrt())
 }
 pub fn norm_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
-    0.5 * (1.0 + ((x - loc) / (scale * 2.0f64.sqrt())).erf())
+    ndtr((x - loc) / scale)
 }
 pub fn norm_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
     loc + scale * 2.0f64.sqrt() * erfinv(2.0 * p - 1.0)
@@ -300,9 +300,9 @@ pub fn expon_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
 }
 pub fn expon_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
     let z = (x - loc) / scale
-    if z < 0.0 { 0.0 } else { 1.0 - (-z).exp() }
+    if z < 0.0 { 0.0 } else { -(-z).expm1() }
 }
-pub fn expon_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { loc - scale * (1.0 - p).ln() }
+pub fn expon_ppf(p: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { loc - scale * (-p).log1p() }
 
 pub fn t_pdf(x: f64, df: f64) -> f64 {
     let c = ((df + 1.0) / 2.0)
@@ -353,7 +353,7 @@ pub fn laplace_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
 }
 pub fn logistic_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
     let z = (x - loc) / scale
-    let e = (-z).exp()
+    let e = (-z.abs()).exp()
     e / (scale * (1.0 + e) * (1.0 + e))
 }
 pub fn logistic_cdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { expit((x - loc) / scale) }

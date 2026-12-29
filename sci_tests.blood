@@ -329,3 +329,17 @@ test "special_more avoids cancellation and deep-tail underflow" {
     assert close(pseudo_huber(1.0, 1e200) / 1.0e200, 1.0, 1e-12)
     assert pseudo_huber(0.0, 5.0) == 0.0
 }
+
+test "stats tails avoid cancellation and overflow" {
+    assert close(norm_cdf(-10.0), 7.619853024160498e-24, 1e-34)
+    assert close(expon_cdf(1e-12), 9.999999999995e-13, 1e-23)
+    assert close(expon_sf(40.0), 4.248354255291589e-18, 1e-29)
+    assert close(expon_ppf(1e-12), 1.0000000000005e-12, 1e-23)
+    assert close(logistic_sf(50.0), 1.9287498479639178e-22, 1e-33)
+    assert logistic_pdf(-800.0) == 0.0
+    assert close(gumbel_l_ppf(1e-12), -27.63102111592805, 1e-10)
+    assert close(pareto_ppf(1e-12, 2.0), 1.0000000000005, 1e-13)
+    assert close(rayleigh_ppf(1e-12, 1.0), 1.4142135623734486e-6, 1e-17)
+    assert close(t_sf(5.0, 4.0), t_cdf(-5.0, 4.0), 1e-15)
+    assert close(f_sf(20.0, 2.0, 4.0), 1.0 - f_cdf(20.0, 2.0, 4.0), 1e-12)
+}

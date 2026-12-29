@@ -3,9 +3,11 @@ namespace sci
 
 pub fn chi_ppf(p: f64, df: f64) -> f64 { chi2_ppf(p, df).sqrt() }
 pub fn f_ppf(p: f64, dfn: f64, dfd: f64) -> f64 { fdtri(dfn, dfd, 1.0 - p) }
-pub fn t_sf(x: f64, df: f64) -> f64 { 1.0 - t_cdf(x, df) }
-pub fn f_sf(x: f64, dfn: f64, dfd: f64) -> f64 { 1.0 - f_cdf(x, dfn, dfd) }
-pub fn norm_isf(p: f64) -> f64 { norm_ppf(1.0 - p) }
+pub fn t_sf(x: f64, df: f64) -> f64 { t_cdf(-x, df) }
+pub fn f_sf(x: f64, dfn: f64, dfd: f64) -> f64 {
+    if x <= 0.0 { 1.0 } else { betainc(0.5 * dfd, 0.5 * dfn, dfd / (dfd + dfn * x)) }
+}
+pub fn norm_isf(p: f64) -> f64 { -norm_ppf(p) }
 
 pub fn levy_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
     let z = (x - loc) / scale
@@ -14,9 +16,9 @@ pub fn levy_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
 pub fn gibrat_pdf(x: f64) -> f64 { lognorm_pdf(x, 1.0) }
 pub fn gumbel_l_pdf(x: f64) -> f64 { let z = x.exp(); z * (-z).exp() }
 pub fn gumbel_r_ppf(p: f64) -> f64 { -(-(p.ln())).ln() }
-pub fn gumbel_l_ppf(p: f64) -> f64 { ( - (1.0 - p).ln() ).ln() }
+pub fn gumbel_l_ppf(p: f64) -> f64 { (-(-p).log1p()).ln() }
 pub fn halfcauchy_pdf(x: f64) -> f64 { if x < 0.0 { 0.0 } else { 2.0 / (std.f64.PI * (1.0 + x * x)) } }
-pub fn pareto_ppf(p: f64, b: f64) -> f64 { (1.0 - p).pow(-1.0 / b) }
+pub fn pareto_ppf(p: f64, b: f64) -> f64 { ((-p).log1p() * (-1.0 / b)).exp() }
 pub fn powerlaw_pdf(x: f64, a: f64) -> f64 { if x < 0.0 || x > 1.0 { 0.0 } else { a * x.pow(a - 1.0) } }
 pub fn powerlaw_cdf(x: f64, a: f64) -> f64 { if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else { x.pow(a) } }
 pub fn powerlaw_ppf(p: f64, a: f64) -> f64 { p.pow(1.0 / a) }
@@ -35,10 +37,13 @@ pub fn foldcauchy_pdf(x: f64, c: f64) -> f64 {
 pub fn foldnorm_pdf(x: f64, c: f64) -> f64 {
     if x < 0.0 { 0.0 } else { norm_pdf(x, c) + norm_pdf(-x, c) }
 }
-pub fn halfnorm_ppf(p: f64) -> f64 { norm_ppf(0.5 * (p + 1.0)) }
-pub fn rayleigh_ppf(p: f64, scale: f64 = 1.0) -> f64 { scale * (-2.0 * (1.0 - p).ln()).sqrt() }
-pub fn expon_sf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 { 1.0 - expon_cdf(x, loc, scale) }
-pub fn logistic_sf(x: f64) -> f64 { 1.0 - logistic_cdf(x) }
+pub fn halfnorm_ppf(p: f64) -> f64 { -norm_ppf(0.5 * (1.0 - p)) }
+pub fn rayleigh_ppf(p: f64, scale: f64 = 1.0) -> f64 { scale * (-2.0 * (-p).log1p()).sqrt() }
+pub fn expon_sf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
+    let z = (x - loc) / scale
+    if z <= 0.0 { 1.0 } else { (-z).exp() }
+}
+pub fn logistic_sf(x: f64) -> f64 { logistic_cdf(-x) }
 
 pub fn ttest_ind_from_stats(m1: f64, s1: f64, n1: f64, m2: f64, s2: f64, n2: f64, equal_var: bool = true) -> (f64, f64) {
     let diff = m1 - m2
@@ -46,13 +51,13 @@ pub fn ttest_ind_from_stats(m1: f64, s1: f64, n1: f64, m2: f64, s2: f64, n2: f64
         let df = n1 + n2 - 2.0
         let sp2 = ((n1 - 1.0) * s1 * s1 + (n2 - 1.0) * s2 * s2) / df
         let t = diff / (sp2 * (1.0 / n1 + 1.0 / n2)).sqrt()
-        return (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+        return (t, 2.0 * t_cdf(-t.abs(), df))
     }
     let sa = s1 * s1 / n1
     let sb = s2 * s2 / n2
     let t = diff / (sa + sb).sqrt()
     let df = (sa + sb) * (sa + sb) / (sa * sa / (n1 - 1.0) + sb * sb / (n2 - 1.0))
-    (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+    (t, 2.0 * t_cdf(-t.abs(), df))
 }
 
 /// Friedman chi-square for three paired samples of equal length.
