@@ -105,7 +105,7 @@ pub fn ansari(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
         n.to_f64() * m.to_f64() * (nn + 1.0) * (3.0 + nn * nn) / (48.0 * nn * nn)
     }
     let z = (mu - stat) / var.sqrt()
-    (stat, 2.0 * (1.0 - norm_cdf(z.abs())))
+    (stat, 2.0 * (norm_cdf(-z.abs())))
 }
 priv fn has_ties(x: [f64]) -> bool {
     let s = sorted_f(x)
@@ -129,7 +129,7 @@ pub fn mood(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
         for i in 0..a.len() { let d = ranks[i] - mid; stat += d * d }
         let var = n * m * (nn + 1.0) * (nn * nn - 4.0) / 180.0
         let z = (stat - mu) / var.sqrt()
-        return (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+        return (z, 2.0 * (norm_cdf(-z.abs())))
     }
     let pooled = sorted_f(all)
     let xs = sorted_f(a)
@@ -167,7 +167,7 @@ pub fn mood(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
     }
     let var = m * n * (nn + 1.0) * (nn * nn - 4.0) / 180.0 - m * n / (180.0 * nn * (nn - 1.0)) * tie_term
     let z = (stat - mu) / var.sqrt()
-    (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+    (z, 2.0 * (norm_cdf(-z.abs())))
 }
 
 pub fn expectile(x: [f64], alpha: f64 = 0.5) -> f64 fails { Error } {

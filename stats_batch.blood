@@ -14,7 +14,7 @@ pub fn circvar(x: [f64]) -> f64 fails { Error } {
 pub fn circstd(x: [f64]) -> f64 fails { Error } {
     let v = circvar(x)?
     if v >= 1.0 { return std.f64.INFINITY }
-    (-2.0 * (1.0 - v).ln()).sqrt()
+    (-2.0 * (-v).log1p()).sqrt()
 }
 
 pub fn energy_distance(u: [f64], v: [f64]) -> f64 fails { Error } {
@@ -28,7 +28,7 @@ pub fn energy_distance(u: [f64], v: [f64]) -> f64 fails { Error } {
     let yy: f64 = 0.0
     for i in 0..v.len() { for j in 0..v.len() { yy += (v[i] - v[j]).abs() } }
     yy /= (v.len() * v.len()).to_f64()
-    (2.0 * xy - xx - yy).sqrt()
+    std.f64.max(2.0 * xy - xx - yy, 0.0).sqrt()
 }
 
 pub fn find_repeats(x: [f64]) -> (Vec<f64>, Vec<u64>) {
@@ -58,7 +58,7 @@ pub fn combine_pvalues(pvalues: [f64]) -> (f64, f64) fails { Error } {
         need(p > 0.0 && p <= 1.0, "pvalues")?
         s -= 2.0 * p.ln()
     }
-    (s, 1.0 - chi2_cdf(s, 2.0 * pvalues.len().to_f64()))
+    (s, chi2_sf(s, 2.0 * pvalues.len().to_f64()))
 }
 
 /// Benjamini-Hochberg false discovery control.

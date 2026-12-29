@@ -84,7 +84,7 @@ pub fn ttest_1samp(x: [f64], popmean: f64) -> (f64, f64) fails { Error } {
     let m = mean_f(x)
     let se = (var_f(x, 1) / n).sqrt()
     let t = (m - popmean) / se
-    let p = 2.0 * (1.0 - t_cdf(t.abs(), n - 1.0))
+    let p = 2.0 * (t_cdf(-t.abs(), n - 1.0))
     (t, p)
 }
 
@@ -100,13 +100,13 @@ pub fn ttest_ind(a: [f64], b: [f64], equal_var: bool = false) -> (f64, f64) fail
         let df = na + nb - 2.0
         let sp2 = ((na - 1.0) * va + (nb - 1.0) * vb) / df
         let t = diff / (sp2 * (1.0 / na + 1.0 / nb)).sqrt()
-        return (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+        return (t, 2.0 * (t_cdf(-t.abs(), df)))
     }
     let sa = va / na
     let sb = vb / nb
     let t = diff / (sa + sb).sqrt()
     let df = (sa + sb) * (sa + sb) / (sa * sa / (na - 1.0) + sb * sb / (nb - 1.0))
-    (t, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+    (t, 2.0 * (t_cdf(-t.abs(), df)))
 }
 
 /// Pearson correlation coefficient and two-sided p-value.
@@ -130,7 +130,7 @@ pub fn pearsonr(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
     if r.abs() >= 1.0 { return (r, 0.0) }
     let df = (n - 2).to_f64()
     let t = r * (df / (1.0 - r * r)).sqrt()
-    (r, 2.0 * (1.0 - t_cdf(t.abs(), df)))
+    (r, 2.0 * (t_cdf(-t.abs(), df)))
 }
 
 /// Chi-squared goodness-of-fit test returning `(chi2_stat, p_value)`.
@@ -144,7 +144,7 @@ pub fn chisquare(observed: [f64], expected: [f64]) -> (f64, f64) fails { Error }
         let d = observed[i] - expected[i]
         stat += d * d / expected[i]
     }
-    (stat, 1.0 - chi2_cdf(stat, (n - 1).to_f64()))
+    (stat, chi2_sf(stat, (n - 1).to_f64()))
 }
 
 // --- Additional stats: skew, kurtosis, iqr, spearmanr, mannwhitneyu ---
@@ -228,7 +228,7 @@ pub fn mannwhitneyu(a: [f64], b: [f64]) -> (f64, f64) fails { Error } {
     let mu = 0.5 * n1 * n2
     let sigma = (n1 * n2 * (n1 + n2 + 1.0) / 12.0).sqrt()
     let z = (u1 - mu).abs() / sigma
-    (u1, 2.0 * (1.0 - norm_cdf(z)))
+    (u1, 2.0 * (norm_cdf(-z)))
 }
 
 /// Asymptotic Kolmogorov survival probability `P(sqrt(n) D_n >= x)` via alternating series.
@@ -291,7 +291,7 @@ pub fn kendalltau(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
     let nf = n.to_f64()
     let var = (2.0 * (2.0 * nf + 5.0)) / (9.0 * nf * (nf - 1.0))
     let z = tau.abs() / var.sqrt()
-    (tau, 2.0 * (1.0 - norm_cdf(z)))
+    (tau, 2.0 * (norm_cdf(-z)))
 }
 
 pub fn expon_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
@@ -451,7 +451,7 @@ pub fn linregress(x: [f64], y: [f64]) -> LinregressResult fails { Error } {
     let df = (x.len() - 2).to_f64()
     let stderr = ((syy - slope * sxy) / df / sxx).sqrt()
     let t = if stderr == 0.0 { std.f64.INFINITY } else { slope / stderr }
-    LinregressResult { slope, intercept, rvalue: r, pvalue: 2.0 * (1.0 - t_cdf(t.abs(), df)), stderr }
+    LinregressResult { slope, intercept, rvalue: r, pvalue: 2.0 * (t_cdf(-t.abs(), df)), stderr }
 }
 
 /// One-way ANOVA F-test for two or more groups.
@@ -472,7 +472,7 @@ pub fn f_oneway(groups: [Vec<f64>]) -> (f64, f64) fails { Error } {
     let dfw = (n - groups.len()).to_f64()
     need(dfw > 0.0 && ssw > 0.0, "groups")?
     let f = (ssb / dfb) / (ssw / dfw)
-    (f, 1.0 - f_cdf(f, dfb, dfw))
+    (f, f_sf(f, dfb, dfw))
 }
 
 /// Wilcoxon signed-rank test, asymptotic without continuity correction.
@@ -489,7 +489,7 @@ pub fn wilcoxon(x: [f64], y: [f64]) -> (f64, f64) fails { Error } {
     let mu = n * (n + 1.0) / 4.0
     let sigma = (n * (n + 1.0) * (2.0 * n + 1.0) / 24.0).sqrt()
     let z = (wp - mu).abs() / sigma
-    (wp, 2.0 * (1.0 - norm_cdf(z)))
+    (wp, 2.0 * (norm_cdf(-z)))
 }
 
 /// Kruskal-Wallis H-test, chi-squared asymptotic p-value.
@@ -507,7 +507,7 @@ pub fn kruskal(groups: [Vec<f64>]) -> (f64, f64) fails { Error } {
         h += rs * rs / g.len().to_f64()
     }
     h = 12.0 / (n * (n + 1.0)) * h - 3.0 * (n + 1.0)
-    (h, 1.0 - chi2_cdf(h, (groups.len() - 1).to_f64()))
+    (h, chi2_sf(h, (groups.len() - 1).to_f64()))
 }
 
 /// Jarque-Bera normality test.
@@ -516,7 +516,7 @@ pub fn jarque_bera(x: [f64]) -> (f64, f64) fails { Error } {
     let s = skew(x)?; let k = kurtosis(x)?
     let n = x.len().to_f64()
     let jb = n / 6.0 * (s * s + 0.25 * k * k)
-    (jb, 1.0 - chi2_cdf(jb, 2.0))
+    (jb, chi2_sf(jb, 2.0))
 }
 
 /// Standard error of the slope is already on `linregress`. Rank-sum is Mann-Whitney with U.

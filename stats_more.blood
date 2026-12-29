@@ -143,7 +143,7 @@ pub fn normaltest(x: [f64]) -> (f64, f64) fails { Error } {
     let (zs, _) = skewtest(x)?
     let (zk, _) = kurtosistest(x)?
     let k2 = zs * zs + zk * zk
-    (k2, 1.0 - chi2_cdf(k2, 2.0))
+    (k2, chi2_sf(k2, 2.0))
 }
 pub fn skewtest(x: [f64]) -> (f64, f64) fails { Error } {
     need(x.len() >= 8, "x")?
@@ -156,7 +156,7 @@ pub fn skewtest(x: [f64]) -> (f64, f64) fails { Error } {
     let alpha = (2.0 / (w2 - 1.0)).sqrt()
     let y2 = if y == 0.0 { 1.0 } else { y }
     let z = delta * (y2 / alpha + ((y2 / alpha) * (y2 / alpha) + 1.0).sqrt()).ln()
-    (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+    (z, 2.0 * norm_cdf(-z.abs()))
 }
 pub fn kurtosistest(x: [f64]) -> (f64, f64) fails { Error } {
     need(x.len() >= 5, "x")?
@@ -169,7 +169,7 @@ pub fn kurtosistest(x: [f64]) -> (f64, f64) fails { Error } {
     let a = 6.0 + 8.0 / sqrtbeta1 * (2.0 / sqrtbeta1 + (1.0 + 4.0 / (sqrtbeta1 * sqrtbeta1)).sqrt())
     let term = 1.0 - 2.0 / (9.0 * a) - ((1.0 - 2.0 / a) / (1.0 + xk * (2.0 / (a - 4.0)).sqrt())).pow(1.0 / 3.0)
     let z = term / (2.0 / (9.0 * a)).sqrt()
-    (z, 2.0 * (1.0 - norm_cdf(z.abs())))
+    (z, 2.0 * norm_cdf(-z.abs()))
 }
 
 pub fn uniform_pdf(x: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64 {
@@ -188,9 +188,9 @@ pub fn weibull_min_pdf(x: f64, c: f64, scale: f64 = 1.0) -> f64 {
     c / scale * z.pow(c - 1.0) * (-z.pow(c)).exp()
 }
 pub fn weibull_min_cdf(x: f64, c: f64, scale: f64 = 1.0) -> f64 {
-    if x <= 0.0 { 0.0 } else { 1.0 - (-(x / scale).pow(c)).exp() }
+    if x <= 0.0 { 0.0 } else { -(-(x / scale).pow(c)).expm1() }
 }
-pub fn weibull_min_ppf(p: f64, c: f64, scale: f64 = 1.0) -> f64 { scale * (-(1.0 - p).ln()).pow(1.0 / c) }
+pub fn weibull_min_ppf(p: f64, c: f64, scale: f64 = 1.0) -> f64 { scale * (-(-p).log1p()).pow(1.0 / c) }
 
 pub fn lognorm_pdf(x: f64, s: f64, scale: f64 = 1.0) -> f64 {
     if x <= 0.0 { return 0.0 }

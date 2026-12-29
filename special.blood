@@ -178,7 +178,7 @@ pub fn betainc(a: f64, b: f64, x: f64) -> f64 {
     if x == 0.0 { return 0.0 }
     if x == 1.0 { return 1.0 }
     if x > (a + 1.0) / (a + b + 2.0) { return 1.0 - betainc(b, a, 1.0 - x) }
-    let front = (a * x.ln() + b * (1.0 - x).ln() - betaln(a, b)).exp() / a
+    let front = (a * x.ln() + b * (-x).log1p() - betaln(a, b)).exp() / a
     let c: f64 = 1.0
     let d = 1.0 / std.f64.max(1.0 - (a + b) * x / (a + 1.0), 1e-30)
     let h = d

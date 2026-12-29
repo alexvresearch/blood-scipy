@@ -157,7 +157,7 @@ pub fn chdtrc(df: f64, x: f64) -> f64 { chi2_sf(x, df) }
 pub fn chdtri(df: f64, y: f64) -> f64 { chi2_ppf(y, df) }
 
 pub fn fdtr(dfn: f64, dfd: f64, x: f64) -> f64 { f_cdf(x, dfn, dfd) }
-pub fn fdtrc(dfn: f64, dfd: f64, x: f64) -> f64 { 1.0 - f_cdf(x, dfn, dfd) }
+pub fn fdtrc(dfn: f64, dfd: f64, x: f64) -> f64 { f_sf(x, dfn, dfd) }
 pub fn fdtri(dfn: f64, dfd: f64, y: f64) -> f64 {
     let lo = 0.0
     let hi = 1.0
@@ -174,7 +174,7 @@ pub fn gdtr(a: f64, b: f64, x: f64) -> f64 { if x <= 0.0 { 0.0 } else { gammainc
 pub fn gdtrc(a: f64, b: f64, x: f64) -> f64 { if x <= 0.0 { 1.0 } else { gammaincc(b, a * x) } }
 
 pub fn pdtr(k: u64, m: f64) -> f64 { poisson_cdf(k, m) }
-pub fn pdtrc(k: u64, m: f64) -> f64 { 1.0 - poisson_cdf(k, m) }
+pub fn pdtrc(k: u64, m: f64) -> f64 { gammainc((k + 1).to_f64(), m) }
 pub fn pdtri(k: u64, y: f64) -> f64 {
     let lo = 0.0
     let hi = 1.0
