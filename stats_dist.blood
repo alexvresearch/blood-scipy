@@ -269,7 +269,8 @@ pub fn differential_entropy(x: [f64]) -> f64 fails { Error } {
         let d = s[hi] - s[lo]
         if d > 0.0 { acc += d.ln() }
     }
-    acc / n.to_f64() + (n.to_f64() / (2.0 * mm.to_f64())).ln() + 0.5772156649015329
+    let nf = n.to_f64()
+    acc / nf + (nf / (2.0 * mm.to_f64())).ln() + 0.5772156649015329
 }
 
 /// Two-sided Fisher exact p-value for a 2x2 table `[[a, b], [c, d]]`.
@@ -300,16 +301,25 @@ pub fn chi2_contingency(table: arr.Array<f64>) -> (f64, f64, u64) fails { Error 
     let rows = sh[0]
     let cols = sh[1]
     let v = table.values()
-    let rs: Vec<f64> = [0.0 for _ in 0..rows]
-    let cs: Vec<f64> = [0.0 for _ in 0..cols]
+    let rs: Vec<f64> = Vec.filled(rows, 0.0)
+    let cs: Vec<f64> = Vec.filled(cols, 0.0)
     let tot: f64 = 0.0
-    for i in 0..rows { for j in 0..cols { rs[i] += v[i * cols + j]; cs[j] += v[i * cols + j]; tot += v[i * cols + j] } }
+    for i in 0..rows {
+        let row = i * cols
+        let rsi: f64 = 0.0
+        for j in 0..cols { let x = v[row + j]; rsi += x; cs[j] += x }
+        rs[i] = rsi
+        tot += rsi
+    }
     need(tot > 0.0, "table")?
+    let inv_tot = 1.0 / tot
     let stat: f64 = 0.0
     for i in 0..rows {
+        let row = i * cols
+        let rsi = rs[i] * inv_tot
         for j in 0..cols {
-            let e = rs[i] * cs[j] / tot
-            if e > 0.0 { let d = v[i * cols + j] - e; stat += d * d / e }
+            let e = rsi * cs[j]
+            if e > 0.0 { let d = v[row + j] - e; stat += d * d / e }
         }
     }
     let df = (rows - 1) * (cols - 1)
